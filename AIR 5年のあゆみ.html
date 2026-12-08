@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIR 5年のあゆみ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400;500&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+/* VOICE: 建築家の図面のように静かで端正。そのうえで、空を旅するワクワク
+   IDEA: 空気を推進力に進む飛行船の航海。1年＝1つの空域、雲の帯を抜けるたびに年がめくれる
+   PICTURE: 白い模型のような3Dの飛行船と雲。輪郭に細い墨線。雲をタップすると概要が現れる
+   COLOUR and TYPE: 淡いグレーグリーンの空、白、墨。Jost の細い数字 + Zen Kaku Gothic New
+   LAYOUT: 全画面の3D空域。上に年のページ、中央に雲の空域（横へ流れる）、下に航路のレール */
+:root{color-scheme:light dark;--bg:light-dark(#f2f6f3,#0f1012);--ink:light-dark(#1b1d21,#ebe9e4);--mute:light-dark(#6c6f76,#9a9da4);--line:light-dark(#d2dbd5,#2b2d32);--hair:light-dark(#e5ece7,#1a1c20);--card:light-dark(#fafcfa,#15161a);--canvas:light-dark(#e3ebe5,#24221e);--acc:light-dark(#2e4766,#a9c0de);--sky:light-dark(#f2f6f3,#14171c);--shipfill:#fff;--shiplit:#ffffff;--shipmid:#f6f9f7;--shipshade:light-dark(#d3ddd7,#b9c4be);--shipline:light-dark(#1b1d21,#6c6f76);
+--cloud3d:light-dark(#ffffff,#d9dfdb);--cloudms:light-dark(#e6eee8,#b8c6bd);--ground:light-dark(#b9c8bf,#30363a);
+--g0:#1a2035;--g1:#cbfaa0;--g2:#ffffff;--g3:#79c3da;--g4:#b0e8b3;
+--plate:#4a72ad;--wood:#62895a;--air:#5d9fc4;--co:#bf7462;--dx:#8574ad;--org:#b28d42}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--g0);color:var(--ink);font:400 16px/1.8 "Zen Kaku Gothic New",system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased;letter-spacing:.02em}
+.num{font-family:Jost,"Zen Kaku Gothic New",sans-serif;font-feature-settings:"tnum";letter-spacing:.02em}
+button{font:inherit;color:inherit}a{color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+:is(.ship,#ship) :is(path,circle,rect,ellipse){stroke:var(--shipline);stroke-width:.6;vector-effect:non-scaling-stroke;fill:none;stroke-linecap:round;stroke-linejoin:round}:is(.ship,#ship) .env{fill:url(#shipEnv)}:is(.ship,#ship) .fin{fill:url(#shipFin)}
+.prop{transform-box:fill-box;transform-origin:center;animation:spin .28s linear infinite}
+@keyframes spin{50%{transform:scaleY(.15)}}
+.stream path{stroke:var(--acc);stroke-width:1;fill:none;stroke-dasharray:14 22;vector-effect:non-scaling-stroke;animation:flow 1.6s linear infinite;opacity:.55}
+@keyframes flow{to{stroke-dashoffset:72}}
+.float{animation:float 6s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-6px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="shipEnv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--shiplit)"/><stop offset=".3" style="stop-color:var(--shiplit)"/><stop offset=".62" style="stop-color:var(--shipmid)"/><stop offset="1" style="stop-color:var(--shipshade)"/></linearGradient>
+<linearGradient id="shipFin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--shiplit)"/><stop offset="1" style="stop-color:var(--shipshade)"/></linearGradient>
+<symbol id="ship" viewBox="0 0 600 210"></symbol>
+</defs></svg>
+
+<!-- ============ OPENING ============ -->
+<style>
+/* liquid glass, shared by the opening and the detail card */
+.glass{position:relative;background:linear-gradient(150deg,rgba(255,255,255,.17),rgba(255,255,255,.04) 55%,rgba(255,255,255,.09));border:1px solid rgba(255,255,255,.2);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 -1px 0 rgba(255,255,255,.06),inset 0 0 24px rgba(255,255,255,.05),0 28px 70px -30px rgba(0,0,0,.7);border-radius:24px}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(135deg,rgba(255,255,255,.75),rgba(255,255,255,0) 34%,rgba(255,255,255,0) 66%,rgba(255,255,255,.35));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.sp{display:none}@media(hover:none){.pc{display:none}.sp{display:inline}}
+#op{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:20px;overflow:auto;color:#f1f2f4;background:radial-gradient(120% 90% at 50% 40%,rgba(5,8,16,.8),rgba(3,5,10,.92));transition:opacity 1.1s ease}
+#op.out{opacity:0;pointer-events:none}
+#app>*{transition:opacity 1s ease .3s}body.opening #app>*{opacity:0;transition:none}
+.op-in{width:min(1000px,100%);text-align:center}
+.op-k{margin:0;font:300 12px/1 Jost,sans-serif;letter-spacing:.42em;color:#aab3c2}
+.op-h{margin:14px 0 0;font:500 clamp(30px,4.6vw,52px)/1.15 "Zen Kaku Gothic New",sans-serif;letter-spacing:.16em}
+.op-h .num{font-weight:200;font-size:1.5em;letter-spacing:0;vertical-align:-.08em;margin-right:.08em}
+.op-lead{margin:12px auto 0;max-width:40em;color:#c9cfd9;font-size:14.5px;line-height:1.9;text-wrap:balance}
+.op-head>*,.op-foot{opacity:0;transform:translateY(10px);transition:opacity 1.2s ease,transform 1.2s cubic-bezier(.2,.8,.2,1)}
+#op.s0 .op-head>*{opacity:1;transform:none}#op.s0 .op-head>:nth-child(2){transition-delay:.2s}#op.s0 .op-head>:nth-child(3){transition-delay:.4s}
+#op.s4 .op-foot{opacity:1;transform:none}
+/* the drawing: an airship drafted in fine white lines, with leader lines to how it flies */
+.op-fig{position:relative;width:min(1000px,94vw,calc((100dvh - 290px)*1.786));aspect-ratio:1000/560;margin:6px auto 0}
+.op-fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.op-shipw{position:absolute;inset:0;transform-origin:49.7% 49%;pointer-events:none;will-change:transform}
+.op-shipw>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#ophit{pointer-events:all;cursor:pointer}
+#op .lg{opacity:0;transition:opacity 1.6s ease}#op.s2 .lg{opacity:.9}
+:is(.ship,#ship) .lg :is(path,rect,polyline){fill:currentColor!important;stroke:none!important}
+#op .lg{color:#fff}.big .lg{color:#fff;opacity:.85}
+#op .pp{transform-box:fill-box;transform-origin:center}
+#op.whirl .pp{animation:pspin .16s linear infinite}
+@keyframes pspin{to{transform:rotate(360deg)}}
+#op .ln .pdisc{stroke:rgba(255,255,255,.35);stroke-dasharray:2 3;opacity:0;transition:opacity .4s}#op.whirl .ln .pdisc{opacity:1;stroke-dashoffset:0}
+#op .ln .hub{fill:rgba(255,255,255,.9)}
+
+#op .ln :is(path,circle,rect,ellipse){stroke:rgba(255,255,255,.88);stroke-width:.9;vector-effect:non-scaling-stroke;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#op .ln :is(.env,.fin){fill:rgba(255,255,255,0);transition:fill 1.6s ease}
+#op.s2 .ln :is(.env,.fin){fill:rgba(255,255,255,.07)}
+#op .dr{stroke-dasharray:1;stroke-dashoffset:1}
+#op.s1 .dr{animation:draw 1.9s cubic-bezier(.6,0,.2,1) forwards;animation-delay:var(--d)}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+#op .grid{opacity:0;transition:opacity 1.6s}#op.s1 .grid{opacity:.5}
+#op .ldr{stroke:rgba(255,255,255,.55);stroke-width:.8;fill:none;vector-effect:non-scaling-stroke;stroke-dasharray:1;stroke-dashoffset:1}
+#op.s3 .ldr{animation:draw 1s cubic-bezier(.5,0,.2,1) forwards;animation-delay:var(--d)}
+#op .pin{fill:#fff;opacity:0;transition:opacity .5s}#op.s3 .pin{opacity:1}
+#op .nb2{opacity:0;transition:opacity .6s}#op.s4 .nb2{opacity:1}
+.op-call{position:absolute;width:24%;transform:translateY(-50%);opacity:0;transition:opacity 1s ease,transform 1s ease;text-shadow:0 1px 12px rgba(0,0,0,.5)}
+#op.s4 .op-call{opacity:1}#op.s4 .op-call:nth-of-type(2){transition-delay:.25s}#op.s4 .op-call:nth-of-type(3){transition-delay:.5s}
+.op-call b{display:block;font-weight:500;font-size:clamp(13px,1.45vw,15.5px);letter-spacing:.06em}
+.op-call>span{display:block;margin-top:4px;font-size:clamp(11.5px,1.2vw,13px);line-height:1.7;color:#b9c0cb}
+.op-call i{font:300 11px/1 Jost,sans-serif;font-style:normal;letter-spacing:.2em;color:#8e97a8;display:block;margin-bottom:5px}
+.c1{right:72%;top:17%;text-align:right}.c2{left:28.5%;top:84%;text-align:left}.c3{right:16.5%;top:84%;text-align:right}
+.op-list{display:none;list-style:none;padding:0;margin:8px 0 0;text-align:left;gap:8px}
+.op-list li{padding:12px 14px;display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:10px;font-size:13px;line-height:1.7;color:#b9c0cb}
+.op-list li em{font:300 13px/26px Jost,sans-serif;font-style:normal;width:26px;height:26px;border:1px solid rgba(255,255,255,.6);border-radius:50%;text-align:center;color:#fff;grid-row:span 2}
+.op-list li b{color:#fff;font-weight:500;font-size:14px}
+.op-go{margin-top:14px;min-height:50px;padding:0 36px;border-radius:99px;color:#fff;font-size:15px;letter-spacing:.22em;cursor:pointer;transition:background .4s}
+.op-go:hover{background:rgba(255,255,255,.22)}
+.op-key{margin:10px 0 0;font-size:12px;color:#8f98a8;letter-spacing:.06em}
+@media(max-width:700px){.op-call{display:none}.op-list{display:grid}.op-fig{width:100%}.op-k{letter-spacing:.22em;font-size:11px}.op-lead{font-size:13.5px}#op{align-items:start}}
+@media(min-width:701px){#op .nb2{display:none}}
+</style>
+<div id="op" role="dialog" aria-modal="true" aria-label="AIR 5周年 はじめに">
+  <div class="op-in">
+    <div class="op-head">
+      <p class="op-k num">AIR 5TH ANNIVERSARY　2021—2026</p>
+      <h1 class="op-h"><span class="num">5</span>年のあゆみ</h1>
+      <p class="op-lead">梓総合研究所の5年間に届けた<span id="opc"></span>件のお知らせを、日付順にたどる空の旅。夜の空から、夜明けの光へ。</p>
+    </div>
+    <div class="op-fig">
+      <svg viewBox="0 0 1000 560" aria-hidden="true">
+        <defs><pattern id="og" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="rgba(255,255,255,.07)" stroke-width=".6"/></pattern></defs>
+        <rect class="grid" x="-200" y="20" width="1400" height="520" fill="url(#og)"/>
+        <g class="float">
+          <g class="ln"><path class="dr" pathLength="1" style="--d:1.6s" d="M875 226c21 0 38 15 38 37s-15 41-38 41-39-17-38-40 16-38 38-38z"/><path class="dr" pathLength="1" style="--d:1.9s" d="M858 245c5-6 12-9 19-9"/></g>
+        </g>
+        <path class="ldr" pathLength="1" style="--d:0s" d="M505 203L455 95H300"/>
+        <path class="ldr" pathLength="1" style="--d:.2s" d="M246 334V470H272"/>
+        <path class="ldr" pathLength="1" style="--d:.4s" d="M875 304V470H846"/>
+        <circle class="pin" cx="505" cy="203" r="3"/><circle class="pin" cx="246" cy="334" r="3"/><circle class="pin" cx="875" cy="304" r="3"/>
+        <g class="nb2" font-family="Jost" font-size="13" fill="#fff" text-anchor="middle"><circle cx="288" cy="95" r="12" fill="none" stroke="#fff"/><text x="288" y="99.5">1</text><circle cx="284" cy="470" r="12" fill="none" stroke="#fff"/><text x="284" y="474.5">2</text><circle cx="834" cy="470" r="12" fill="none" stroke="#fff"/><text x="834" y="474.5">3</text></g>
+      </svg>
+      <div class="op-shipw" id="opshipw"><svg viewBox="0 0 1000 560" aria-hidden="true"><g class="float"><g class="ship ln" id="opship" transform="translate(170,170)"></g></g><rect id="ophit" x="150" y="160" width="660" height="240" rx="120" fill="transparent"/></svg></div>
+      <div class="op-call c1"><i>01　FLY</i><b>飛行船に<span class="pc">カーソルを乗せる</span><span class="sp">指を当てたまま</span></b><span>そのあいだプロペラが回って前へ進み、お知らせが近づいては遠ざかります。</span></div>
+      <div class="op-call c2"><i>02　SCROLL</i><b>スクロールで年を移動</b><span>白い西暦の前まで、1年ずつ進んだり戻ったりできます。</span></div>
+      <div class="op-call c3"><i>03　CLICK</i><b>丸をクリック</b><span>飛行船がその丸へ近づき、お知らせの概要と元の記事へのリンクが開きます。</span></div>
+    </div>
+    <ol class="op-list">
+      <li class="glass"><em>1</em><b>飛行船に指を当てたまま</b><span>そのあいだ前へ進み、お知らせが近づいてきます。</span></li>
+      <li class="glass"><em>2</em><b>上下にスワイプで年を移動</b><span>白い西暦の前まで、1年ずつ移動します。</span></li>
+      <li class="glass"><em>3</em><b>丸をタップ</b><span>概要と元の記事へのリンクが開きます。</span></li>
+    </ol>
+    <div class="op-foot">
+      <button class="op-go glass" id="opgo">飛び立つ <span aria-hidden="true">→</span></button>
+      <p class="op-key"><span class="pc">キーボード：← → でお知らせ、↑ ↓ で年を移動、Esc でカードを閉じる</span><span class="sp">最後まで進むと、飛行船は光の方へ飛び立ちます。</span></p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ FLIGHT ============ -->
+<style>
+#app{position:fixed;inset:0;z-index:1;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;--ink:#f1f2f4;--mute:#a5abb8;--line:rgba(255,255,255,.22);--bg:#141a2a;--card:rgba(255,255,255,.06);--acc:#f6d7a0;color:var(--ink)}
+.top{display:flex;align-items:center;gap:8px 18px;padding:10px max(4vw,14px);border-bottom:1px solid rgba(255,255,255,.12);background:rgba(16,20,34,.4);backdrop-filter:blur(16px) saturate(1.2);position:relative;z-index:6}
+.brand{border:0;background:none;padding:6px 0;text-align:left;cursor:pointer;color:inherit;transition:opacity .3s;font:400 12px/1.3 Jost,"Zen Kaku Gothic New",sans-serif;letter-spacing:.28em;white-space:nowrap}
+.brand b{font-weight:500;letter-spacing:.14em;font-family:"Zen Kaku Gothic New";font-size:14px;display:block}
+.ths{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1}
+.th{flex:none;border:1px solid transparent;background:none;padding:4px 10px;min-height:36px;font-size:12.5px;cursor:pointer;display:inline-flex;gap:7px;align-items:center;color:var(--mute)}
+.th::before{content:"";width:7px;height:7px;background:var(--c,var(--mute))}
+.th:hover{color:var(--ink)}.th.on{border-color:var(--ink);color:var(--ink)}
+.rp{margin-left:auto;border:0;background:none;min-height:40px;padding:0 4px;font:400 12px Jost,"Zen Kaku Gothic New",sans-serif;letter-spacing:.12em;cursor:pointer;color:var(--mute);white-space:nowrap}
+.rp:hover{color:var(--ink)}
+@media(max-width:700px){.top{flex-wrap:wrap}.ths{order:3;flex-basis:100%}.rp{margin-left:auto}}
+/* year page */
+.page{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(14px,3vw,40px);align-items:end;padding:clamp(14px,2.4vw,28px) max(4vw,14px) 0;position:relative;z-index:3;pointer-events:none}
+.flip{perspective:700px;font:200 clamp(64px,10vw,132px)/.85 Jost,sans-serif;letter-spacing:-.01em;min-width:4.3ch}
+.flip span{display:inline-block;transform-origin:50% 60%;backface-visibility:hidden}.flip small{font-size:.34em;font-weight:300;vertical-align:1.15em;margin-left:.06em;letter-spacing:.06em}
+.pg-t .lb{display:none;font:400 11.5px/1 Jost,sans-serif;letter-spacing:.32em;color:var(--mute)}
+.pg-t h1{margin:8px 0 0;font:500 clamp(20px,2.4vw,30px)/1.3 "Zen Kaku Gothic New",sans-serif;letter-spacing:.14em}
+.pg-t p{margin:8px 0 0;color:var(--ink);font-size:16.5px;line-height:1.8;max-width:46em}
+@media(max-width:700px){.page{grid-template-columns:1fr;gap:4px}.pg-t p{display:none}.flip{font-size:52px;line-height:1}}
+/* airspace (3D canvas lies behind; labels float above the clouds) */
+.air{position:relative;overflow:visible;touch-action:none}
+#lbl{position:absolute;inset:0}
+.cl{position:absolute;left:0;top:0;width:220px;height:220px;margin:-110px 0 0 -110px;border:0;border-radius:50%;background:none;padding:0;cursor:pointer;text-align:center;color:var(--ink);will-change:transform,opacity;transform-origin:50% 50%}
+.cl{-webkit-backdrop-filter:blur(10px) saturate(1.1);backdrop-filter:blur(10px) saturate(1.1);background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.05),rgba(255,255,255,.1) 62%,rgba(255,255,255,.2));border:1px solid rgba(255,255,255,.45);box-shadow:inset 0 0 26px rgba(255,255,255,.14),0 0 40px -10px rgba(255,236,200,.35)}
+.cl:hover{border-color:rgba(255,255,255,.85);box-shadow:inset 0 0 30px rgba(255,255,255,.22),0 0 56px -4px rgba(255,236,200,.6)}
+.top,.rail{background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}.nb{background:none!important}.hint{background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;text-shadow:0 1px 8px rgba(0,0,0,.7)}.flip,.pg-t,.top,.track .yb{text-shadow:0 1px 14px rgba(0,0,0,.35)}#ths{display:none!important}.top{border-bottom:0!important}.rail{border-top:0!important}#track{cursor:pointer;touch-action:none}#track .mk2{width:66px;margin-left:-33px;top:-14px;opacity:.55;transition:opacity .3s;cursor:grab;filter:drop-shadow(0 2px 8px rgba(0,0,0,.5))}#track .mk2:active,#track .mk2:hover{cursor:grabbing;opacity:.85}#track .mk2 :is(path,circle,rect,ellipse){stroke:#fff!important}#track .mk2:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:8px}
+.cl{animation:wob var(--wd,7s) ease-in-out var(--wdl,0s) infinite alternate}
+@keyframes wob{0%{border-radius:50% 50% 50% 50%/50% 50% 50% 50%}25%{border-radius:55% 45% 52% 48%/46% 55% 45% 54%}50%{border-radius:46% 54% 44% 56%/54% 46% 55% 45%}75%{border-radius:53% 47% 57% 43%/48% 53% 47% 52%}100%{border-radius:45% 55% 48% 52%/56% 44% 53% 47%}}
+.cl.ms{background:radial-gradient(circle at 50% 50%,rgba(255,250,238,.14),rgba(255,250,238,.2) 62%,rgba(255,250,238,.34));border-color:rgba(255,248,232,.75);box-shadow:inset 0 0 30px rgba(255,248,232,.28),0 0 54px -6px rgba(255,236,200,.55)}
+.gt{position:absolute;left:0;top:0;width:min(560px,86vw);text-align:center;color:#fff;pointer-events:none;opacity:0;transform-origin:50% 0;z-index:3000;text-shadow:0 2px 18px rgba(0,0,0,.45)}.gt b{display:block;font-weight:500;font-size:clamp(20px,2.4vw,28px);line-height:1.2;letter-spacing:.24em}.gt span{display:block;margin:12px auto 0;max-width:34em;font-size:15px;line-height:1.85;color:#fff;text-wrap:balance}
+.cl.off{display:none}.cl.dim .in{opacity:.3}.cl.dim{border-color:rgba(255,255,255,.35)}.cl.open{visibility:hidden}
+.cl:focus-visible{outline:2px solid var(--acc);outline-offset:4px}
+.cl .in{position:absolute;inset:21% 15% 19%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-shadow:0 1px 10px rgba(0,0,0,.5);transition:opacity .4s}
+.cl .cd{font:400 13px/1 Jost,sans-serif;letter-spacing:.12em;color:rgba(255,255,255,.75);display:inline-flex;gap:6px;align-items:center}
+.cl .cd::before{content:"";width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.75)}
+.cl .ct{font-size:14.5px;line-height:1.5;font-weight:500;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;transition:opacity .4s}
+.cl.ms .ct{font-size:15px;font-weight:700}
+.cl .mk{position:absolute;left:50%;top:15%;transform:translateX(-50%);font:400 11px/1 Jost,"Zen Kaku Gothic New",sans-serif;letter-spacing:.24em;color:rgba(255,255,255,.7);transition:opacity .4s}
+.cl.far .ct,.cl.far .mk{opacity:0}.cl.vfar .in{opacity:0}
+#shiphit{position:absolute;left:0;top:0;width:min(30vw,380px);height:150px;border:0;border-radius:50%;background:none;cursor:pointer;z-index:2400;touch-action:none;-webkit-touch-callout:none;user-select:none}
+#shiphit span{position:absolute;left:50%;bottom:-26px;transform:translateX(-50%);font:400 13px/1 Jost,sans-serif;letter-spacing:.34em;color:#fff;white-space:nowrap;padding:7px 14px 7px 18px;text-shadow:0 1px 10px rgba(0,0,0,.6);transition:opacity .4s;animation:hpulse 2.4s ease-in-out infinite}
+@keyframes hpulse{50%{opacity:.55}}
+.flying #shiphit span{opacity:0}
+@media(max-width:700px){#shiphit{width:180px;height:110px}#shiphit span{display:none}}
+.air.nogl #lbl{overflow:auto;display:flex;flex-wrap:wrap;gap:12px;padding:16px;align-content:flex-start}
+.air.nogl .cl{position:relative;transform:none!important;opacity:1!important;margin:0;width:190px;height:190px;border:1px solid var(--line);background:color-mix(in srgb,#fff 50%,transparent);z-index:auto!important}
+.air.nogl .cl.off{display:block}.air.nogl #shiphit{display:none}
+.tags{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mute)}.tags span{display:inline-flex;align-items:center;gap:6px}.tags span::before{content:"";width:7px;height:7px;background:var(--c)}
+/* final */
+.epi{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px 20px min(34%,260px);z-index:2500;opacity:0;transition:opacity 1s;pointer-events:none}
+.epi.show{opacity:1;pointer-events:auto}.epi h2,.epi p{text-shadow:0 2px 18px rgba(10,20,40,.45)}.epi p{color:#eef2f6}
+.epi h2{margin:0;font:500 clamp(30px,4.4vw,52px)/1.3 "Zen Kaku Gothic New",sans-serif;letter-spacing:.16em}
+.epi p{margin:14px auto 0;color:var(--mute);max-width:30em;font-size:15px}
+.epi-logo{display:block;width:min(400px,78vw);height:auto;margin:26px auto 0;color:#fff;opacity:0;filter:blur(10px);transform:translateY(8px);transition:opacity 1.4s ease .5s,filter 1.4s ease .5s,transform 1.4s ease .5s;filter:drop-shadow(0 2px 14px rgba(10,20,40,.35))}
+.epi.show .epi-logo{opacity:1;filter:none;transform:none}
+.epi-link{display:inline-flex;gap:12px;align-items:center;margin-top:30px;color:#fff;text-decoration:none;font-size:clamp(17px,1.9vw,21px);letter-spacing:.12em;text-shadow:0 2px 18px rgba(10,20,40,.45);border-bottom:1px solid rgba(255,255,255,.55);padding:4px 2px 6px;transition:border-color .3s,gap .3s;opacity:0;transition:opacity 1.3s ease 1s,gap .3s}
+.epi.show .epi-link{opacity:1}.epi-link:hover{gap:20px;border-color:#fff}
+.btn{border:1px solid var(--ink);background:color-mix(in srgb,var(--bg) 70%,transparent);padding:0 22px;min-height:46px;cursor:pointer;letter-spacing:.14em;font-size:13.5px;text-decoration:none;display:inline-flex;align-items:center}
+.btn:hover{background:var(--ink);color:var(--bg)}
+@media(max-width:700px){.epi{padding-bottom:42%}}
+.nogl{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);font-size:12px;color:var(--mute)}
+/* rail */
+.rail{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:clamp(8px,2vw,20px);align-items:center;padding:8px max(4vw,14px) 12px;border-top:1px solid rgba(255,255,255,.12);background:rgba(6,8,10,.45);backdrop-filter:blur(16px) saturate(1.2);position:relative;z-index:6}
+.nb{width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.4);color:#fff;display:grid;place-items:center;padding:0;transition:background .3s,border-color .3s;background:var(--card);cursor:pointer;font:300 18px Jost,sans-serif}
+.nb:hover{border-color:var(--ink)}.nb:disabled{opacity:.3;cursor:default}
+.track{position:relative;height:52px}
+.track svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.track .yb{position:absolute;bottom:0;transform:translateX(-50%);border:0;background:none;cursor:pointer;font:300 13px/1 Jost,sans-serif;letter-spacing:.1em;color:var(--mute);padding:6px 4px;min-height:30px}
+.track .yb.on{color:var(--ink);font-weight:500}
+.track .mk2{position:absolute;top:0;width:44px;margin-left:-22px}
+.hint{position:absolute;right:max(4vw,14px);top:-34px;font-size:12px;line-height:1.4;color:#e9ebef;background:rgba(6,8,10,.5);padding:4px 12px;border-radius:99px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);letter-spacing:.1em;pointer-events:none;transition:opacity .4s}
+</style>
+<div id="app" aria-label="AIR 5年のあゆみ">
+  <div class="top">
+    <button class="brand num" id="replay" title="オープニングを再生">AIR 5TH ANNIVERSARY<b>梓総合研究所 5年のあゆみ</b></button>
+    <div class="ths" id="ths" aria-label="テーマで絞り込む"></div>
+  </div>
+  <div class="page" aria-live="polite">
+    <div class="flip num" id="flip"><span id="fy">2021</span></div>
+    <div class="pg-t"><div class="lb num" id="plb"></div><h1 id="pt"></h1><p id="pp"></p></div>
+  </div>
+  <div class="air" id="air">
+    <div id="lbl"></div>
+    <button id="shiphit" aria-label="飛行船：ホバー（長押し・スペースキー）のあいだ前へ進む"><span class="sh-l">HOVER TO FLY</span></button>
+    <div class="epi" id="epi"><div><h2>次の5年へ。</h2><svg class="epi-logo" viewBox="0 0 260.53 33.11" fill="currentColor" role="img" aria-label="AZUSA INSTITUTE OF RESEARCH 株式会社梓総合研究所"><path d="M65.74,26.12c-.26.67-.47.98-.67,1.27l-1.01-.58c.08-.1.19-.24.28-.38h-1.23v.84c.34.61.92,1.23,1.38,1.7l-.63.91c-.3-.35-.48-.65-.74-1.13v4.32h-.96v-4.68c-.26.9-.66,1.77-1.19,2.55l-.46-1.27c.8-1.08,1.25-2.3,1.51-3.23h-1.31v-1h1.45v-1.82h.96v1.82h1.23v.99c.28-.44.56-.98.94-2.48l1.05.15c-.06.28-.14.61-.27,1.04h.78v-1.52h1v1.52h2.12v1h-2.12v1.41h2.33v1.01h-2c.7,1.29,1.24,1.89,2.16,2.65l-.52,1.11c-.37-.34-1.32-1.2-1.96-2.61v3.37h-1v-3.34c-.61,1-1.27,1.73-2.27,2.51l-.65-.93c.88-.59,1.87-1.42,2.65-2.76h-2.2v-1.01h2.49v-1.41h-1.1"/><path d="M82.48,25.19h1.09v1.01h-3.02c.04.76.16,2.83.77,4.33.05.11.5,1.23.93,1.23.34,0,.5-1.05.56-1.51l.93.52c-.14.77-.41,2.26-1.32,2.26-.6,0-2.68-.69-2.92-6.82h-5.31v-1.01h5.28c0-.22-.03-1.34-.04-1.6h1.07c0,.62,0,1.2.01,1.6h1.82c-.48-.36-.9-.6-1.5-.91l.6-.79c.51.24,1.14.6,1.62.96l-.57.74M74.19,31.64c.54-.07,1.9-.24,2.13-.27v-2.92h-1.96v-1h4.85v1h-1.85v2.79c1.16-.17,1.77-.29,2.16-.37v.95c-1.64.36-3.98.71-5.16.86l-.17-1.03Z"/><path d="M89.72,26.73c-.77.48-1.23.68-1.66.87l-.59-.97c1.62-.56,3.5-1.8,4.36-3.1h1.16c.74,1.15,2.36,2.29,4.35,3.06l-.64,1.01c-.42-.21-1.01-.5-1.62-.9v.57h-5.34v-.54M95.71,33.11c-.12-.22-.18-.33-.41-.68-1.38.14-3.63.3-7.15.37l-.15-1.05c.21,0,1.13,0,1.44-.01.26-.49.76-1.59.98-2.35h-2.59v-.98h9.07v.98h-5.24c-.34.82-.73,1.67-1.08,2.32,1.88-.04,2.09-.05,4.11-.15-.49-.65-.74-1-1.19-1.44l.85-.52c.31.3,1.46,1.44,2.33,2.9l-.98.6ZM94.5,26.32c-1.09-.76-1.85-1.64-2.09-1.91-.4.48-.95,1.1-2.07,1.91h4.17Z"/><path d="M103.68,33.04h-1.04v-3.89c-.6.56-.91.74-1.22.94l-.44-1.03c1.29-.75,2.27-1.84,2.74-2.94h-2.6v-.99h1.52v-1.57h1.04v1.57h1.18v.99c-.17.38-.4.89-1.02,1.7.51.58.75.75,1.41,1.24l-.48.96c-.47-.38-.75-.65-1.09-1.06v4.08M107.12,23.57h1.06v2.85h2.15v1.08h-2.15v4.14h2.39v1.08h-5.98v-1.08h2.54v-4.14h-2.1v-1.08h2.1v-2.85Z"/><path d="M122.73,29.72c.77-.95,1.24-2.13,1.49-3.27h-1.32v-.96h1.36v-1.87h1v1.87h.96v.96h-.96v.52c.42.9.86,1.48,1.34,1.92l-.59.94c-.41-.65-.54-.91-.74-1.33v4.5h-1v-4.15c-.29.71-.62,1.32-1.13,2.14l-.4-1.28M128.7,23.62h1.04v.93h2.27v.99h-.81c-.12.86-.13.96-.29,1.77h1.34v.99h-2.52v1.33h2.36v1h-2.36v2.39h-1.04v-2.39h-2.36v-1h2.36v-1.33h-2.53v-.99h1.38c-.03-.56-.18-1.27-.37-1.77h-.75v-.99h2.27v-.93ZM128.19,25.53c.27,1.16.3,1.37.33,1.77h1.4c.19-.76.22-1.03.29-1.77h-2.02Z"/><path d="M137.5,27.08c-.63-.68-1.1-1.07-1.31-1.24l.48-.84c.14.1.17.13.3.24.38-.59.58-1.05.82-1.63l.94.28c-.35.79-.94,1.73-1.11,1.98.25.27.34.36.4.43.58-.87.83-1.32,1.02-1.68l.88.4c-.59,1.03-1.71,2.58-1.93,2.86.34,0,.5-.02,1.06-.04-.09-.25-.14-.38-.24-.6l.75-.28c.27.52.57,1.31.67,1.74l-.8.31c-.05-.19-.07-.24-.1-.34-.18.02-.53.04-.66.04v4.34h-.96v-4.27c-.94.06-1.04.06-1.36.08l-.05-.93c.29,0,.34,0,.61-.02.15-.2.43-.6.59-.85M137.38,29.53c0,.32-.04,1.84-.34,2.81l-.85-.23c.24-.92.32-1.79.33-2.72l.86.14ZM139.73,29.44c.12.58.17,1.16.17,1.77l-.83.13c0-.61-.07-1.45-.12-1.8l.78-.1ZM141.1,30.06c-.03.39-.1,1.6-.65,2.6l-.93-.47c.2-.31.55-.85.77-2.32l.8.19ZM142.43,23.97c-.46.92-1.29,1.83-2.05,2.49l-.65-.76c.32-.24,1.15-.88,1.78-2.06l.93.33ZM141.63,28.46c-.23,0-.88.04-1.1.04v-.9c.11,0,.21,0,.46,0,.44-.88.78-1.83.97-2.38l1.03.22c-.35.94-.49,1.24-.98,2.11.4,0,1.5-.07,1.96-.09-.44-.69-.53-.8-.77-1.08l.83-.49c.76.79,1.31,1.74,1.63,2.4l-.92.53c-.11-.25-.17-.36-.27-.54-1.09.1-1.23.11-2.52.16.84.33,1.25.59,1.64.88l-.5.81c-.46-.36-1.22-.76-1.88-.98l.41-.69ZM142.36,30.17v1.64c0,.2.05.23.21.23h.51c.2,0,.29,0,.35-1.07l1,.2c-.19,1.41-.26,1.79-.84,1.79h-1.44c-.31,0-.76-.07-.76-.51v-2.28h.96ZM145.38,26.37c-.87-.62-1.53-1.46-2.01-2.4l.89-.4c.67,1.22,1.33,1.7,1.68,1.96l-.55.84ZM144.99,29.54c.35.65.74,1.81.9,2.59l-.96.34c-.26-1.2-.48-1.86-.81-2.6l.88-.33Z"/><path d="M158.71,27.43c-.5-.23-.87-.41-1.52-.81v.79h-5.27v-.82c-.6.36-.98.55-1.6.82l-.61-1.05c1.58-.52,3.25-1.56,4.32-2.79h.99c.9.98,1.89,1.81,4.33,2.79l-.62,1.06M158.25,28.43v4.39h-7.5v-4.39h7.5ZM157.18,31.87v-2.5h-5.37v2.5h5.37ZM156.93,26.46c-1.51-.99-2.02-1.53-2.44-1.99-.67.81-1.45,1.42-2.34,1.99h4.78Z"/><path d="M166.67,26.87v5.74h-2.77v-3.56c-.15.21-.21.28-.4.48l-.43-1.19c.8-1.04,1.11-1.88,1.21-3.33h-1.04v-.98h3.64v.98h-1.63c-.05.76-.13,1.19-.33,1.86h1.75M165.78,31.67v-3.88h-.95v3.88h.95ZM168.07,25.01h-.78v-.98h5.28v.98h-.97v2.37h1.12v.99h-1.12v4.67h-1.04v-4.67h-1.47v.88c0,1.4-.25,2.86-1.29,3.79l-.93-.73c.32-.31,1.19-1.15,1.19-3.14v-.79h-.97v-.99h.97v-2.37ZM169.1,25.01v2.37h1.47v-2.37h-1.47Z"/><path d="M181.57,27.4c-.02.3-.02.51-.09,1.07h2.83v3.17c0,.21,0,.26.2.26h.64c.18,0,.24-.09.25-1.43l.98.22c-.05,1.72-.07,2.18-.79,2.18h-1.53c-.77,0-.77-.54-.77-.9v-2.52h-2c-.24.97-.84,2.64-3.9,3.6l-.52-1.04c.56-.11,2-.39,2.94-1.56.25-.32.38-.74.45-1.01h-2.87v-1h3.07c.05-.47.06-.74.07-1.07h1.05M185.68,26.38c-.08.82-.23,1.23-.84,1.23h-1.9c-.55,0-.83-.14-.83-.66v-1.62h-1.29c-.26,1.04-.86,2.09-3.09,2.72l-.36-1c1.53-.27,2.08-.74,2.49-1.72h-1.63v1.06h-1.04v-2.02h3.92v-.78h1.01v.78h3.96v2.02h-.39ZM185.09,25.32h-2.07v1.15c0,.12,0,.23.23.23h1.2c.23,0,.25-.08.32-.79l.32.07v-.66Z"/><path d="M191.14,25.83h3.71v3.82h-2.71c-.06,1.73-.24,2.54-.82,3.36l-.89-.74c.25-.42.7-1.17.7-2.92v-3.53M195.22,23.92v.99h-4.57v-.99h4.57ZM192.14,26.81v1.83h1.7v-1.83h-1.7ZM199.98,24.5c-.75.31-1.64.56-3.34.72v1.45h3.38v1.01h-1.1v5.35h-1.04v-5.35h-1.25c.01.93-.01,3.48-1.35,5.3l-.94-.72c1.25-1.36,1.25-3.55,1.25-3.96v-3.99c1.32-.02,2.51-.27,3.72-.78l.65.96Z"/><polyline points="215.06 8.28 210.09 8.28 210.09 5.6 215.06 5.6 215.06 4.25 210.09 4.25 210.09 1.88 215.06 1.88 215.06 .53 208.55 .53 208.55 9.62 215.06 9.62 215.06 8.28"/><polyline points="194.94 8.28 189.97 8.28 189.97 5.6 194.94 5.6 194.94 4.25 189.97 4.25 189.97 1.88 194.94 1.88 194.94 .53 188.43 .53 188.43 9.62 194.94 9.62 194.94 8.28"/><path d="M184.75,3.12c0-1.55-1.31-2.59-3.25-2.59h-3.76v9.09h1.53v-3.9h1.98l2.16,3.84.03.06h1.74l-2.32-4.07c1.13-.37,1.88-1.33,1.88-2.43M183.24,3.12c0,.8-.63,1.26-1.72,1.26h-2.25V1.88h2.23c1.1,0,1.74.45,1.74,1.25Z"/><path d="M217.65,9.45l-.09.17h1.68l1.05-2.2h3.97l1.03,2.2h1.68L222.28.13l-4.64,9.32M220.91,6.1l1.37-2.88,1.36,2.88h-2.73Z"/><path d="M236.6,3.12c0-1.55-1.3-2.59-3.25-2.59h-3.76v9.09h1.53v-3.9h1.98l2.16,3.84.03.06h1.74l-2.32-4.07c1.13-.37,1.88-1.33,1.88-2.43M235.09,3.12c0,.8-.63,1.26-1.72,1.26h-2.25V1.88h2.23c1.1,0,1.74.45,1.74,1.25Z"/><path d="M247.53,7.19c-.74.75-1.71,1.19-2.65,1.19-2.02,0-3.61-1.45-3.61-3.31s1.65-3.3,3.61-3.3c.93,0,1.75.36,2.52,1.11l.07.07,1.25-.88-.08-.1c-.87-1.03-2.2-1.6-3.76-1.6-2.82,0-5.2,2.15-5.2,4.69s2.38,4.7,5.2,4.7c1.49,0,2.82-.54,3.96-1.61l.11-.1-1.35-.94-.07.07"/><polyline points="258.99 4.39 253.73 4.39 253.73 .53 252.19 .53 252.19 9.62 253.73 9.62 253.73 5.75 258.99 5.75 258.99 9.62 260.53 9.62 260.53 .53 258.99 .53 258.99 4.39"/><path d="M202.96,4.53l-.86-.3-.89-.31c-.67-.24-1.01-.6-1.01-1.05,0-.41.32-1.09,1.5-1.09.34,0,.67.07,1.01.19.12.04.24.08.37.15.03.01.07.03.1.05.2.11.38.26.56.42l1.06-.92s-.07-.08-.11-.12c-.27-.23-.56-.45-.92-.65-.27-.15-.55-.25-.82-.33-.14-.04-.28-.07-.42-.1-.24-.05-.76-.08-.92-.08-1.74,0-3.01,1.02-3.01,2.43,0,1.22.72,2.02,2.26,2.53l.41.14,1.09.37c.74.24,1.16.72,1.16,1.3s-.6,1.23-1.61,1.23c0,0-1,.1-1.82-.38-.34-.2-.67-.47-.98-.78l-1.06.91s.07.09.11.12c.43.42.88.77,1.32,1.01,0,0,1.02.57,2.4.52,1.61-.06,3.23-.9,3.23-2.63,0-1.26-.71-2.12-2.16-2.62"/><path d="M153.95.26c-2.88,0-5.22,2.1-5.22,4.69s2.39,4.7,5.22,4.7c2.87-.04,5.2-2.15,5.2-4.7s-2.38-4.69-5.2-4.69M157.55,4.95c0,1.79-1.65,3.31-3.61,3.31s-3.62-1.48-3.62-3.31,1.66-3.3,3.62-3.3,3.61,1.54,3.61,3.3Z"/><polyline points="168.52 1.75 168.52 .41 162.29 .41 162.29 9.5 163.83 9.5 163.83 5.47 168.52 5.47 168.52 4.13 163.83 4.13 163.83 1.75 168.52 1.75"/><rect x="61.39" y=".41" width="1.58" height="9.09"/><polyline points="66.74 0 66.74 9.5 68.28 9.5 68.28 3.36 75.16 9.91 75.16 .41 73.63 .41 73.63 6.55 66.74 0"/><polyline points="92.36 9.5 92.36 1.76 95.19 1.76 95.19 .41 87.99 .41 87.99 1.76 90.82 1.76 90.82 9.5 92.36 9.5"/><rect x="97.99" y=".41" width="1.58" height="9.09"/><polyline points="105.15 9.5 106.69 9.5 106.69 1.76 109.52 1.76 109.52 .41 102.32 .41 102.32 1.76 105.15 1.76 105.15 9.5"/><path d="M116.28,9.65c2.35,0,4.05-1.55,4.05-3.69V.41h-1.55v5.56c0,1.31-1.08,2.29-2.5,2.29s-2.49-.98-2.49-2.29V.41h-1.54v5.56c0,2.14,1.69,3.69,4.03,3.69"/><polyline points="125.86 9.5 127.4 9.5 127.4 1.76 130.23 1.76 130.23 .41 123.03 .41 123.03 1.76 125.86 1.76 125.86 9.5"/><polyline points="139.51 8.16 134.54 8.16 134.54 5.48 139.51 5.48 139.51 4.13 134.54 4.13 134.54 1.76 139.51 1.76 139.51 .41 133 .41 133 9.5 139.51 9.5 139.51 8.16"/><path d="M83.43,4.4l-.86-.3-.89-.31c-.67-.24-1.01-.6-1.01-1.05,0-.4.32-1.09,1.5-1.09.34,0,.67.07,1.01.19.12.03.24.08.37.15.03.01.07.03.1.05.2.11.39.26.56.42l1.06-.92s-.07-.08-.11-.12c-.27-.23-.56-.45-.92-.65-.27-.15-.55-.25-.82-.33-.14-.04-.28-.07-.42-.1-.24-.05-.76-.08-.92-.08-1.74,0-3.01,1.02-3.01,2.43,0,1.22.72,2.02,2.26,2.53l.41.14,1.09.37c.74.24,1.16.72,1.16,1.3s-.6,1.23-1.61,1.23c0,0-1,.1-1.82-.39-.34-.2-.67-.47-.98-.78l-1.06.92s.07.08.11.12c.43.42.88.77,1.32,1.01,0,0,1.02.57,2.4.52,1.61-.06,3.23-.9,3.23-2.63,0-1.26-.71-2.12-2.16-2.62"/><path d="M2.73,7.41h3.97l1.03,2.2h1.68L4.72.12.08,9.44l-.08.17h1.68l1.05-2.2M3.35,6.09l1.37-2.88,1.36,2.88h-2.73Z"/><polyline points="19.15 8.27 13.84 8.27 19.13 .71 19.26 .52 11.5 .52 11.5 1.87 16.63 1.87 11.33 9.43 11.21 9.61 19.15 9.61 19.15 8.27"/><path d="M26.11,9.76c2.35,0,4.05-1.55,4.05-3.69V.52h-1.55v5.56c0,1.31-1.08,2.29-2.5,2.29s-2.49-.98-2.49-2.29V.52h-1.54v5.56c0,2.14,1.69,3.69,4.03,3.69"/><path d="M47.48.12l-4.64,9.32-.08.17h1.68l1.05-2.2h3.97l1.03,2.2h1.68L47.48.12M48.83,6.09h-2.73l1.37-2.88,1.36,2.88Z"/><path d="M38.2,4.54l-.86-.3-.89-.31c-.67-.24-1.01-.6-1.01-1.05,0-.41.32-1.09,1.5-1.09.34,0,.67.07,1.01.19.12.03.24.08.37.15.03.01.07.03.1.05.2.11.39.26.56.42l1.06-.92s-.07-.08-.11-.11c-.27-.23-.56-.45-.92-.65-.27-.15-.55-.25-.82-.33-.14-.04-.28-.07-.42-.1-.24-.05-.76-.08-.92-.08-1.74,0-3.01,1.02-3.01,2.43,0,1.22.72,2.02,2.26,2.53l.41.14,1.09.37c.74.24,1.16.72,1.16,1.3s-.6,1.23-1.61,1.23c0,0-1,.1-1.82-.39-.34-.2-.67-.47-.98-.78l-1.06.92s.07.08.11.12c.43.42.88.77,1.32,1.01,0,0,1.02.57,2.4.52,1.61-.06,3.23-.9,3.23-2.63,0-1.26-.71-2.12-2.16-2.62"/></svg><a class="epi-link" href="https://azs-air.co.jp/pickup" target="_blank" rel="noopener">航海の続きは、これからのお知らせに。<span aria-hidden="true">→</span></a></div></div>
+  </div>
+  <div class="rail">
+    <span class="hint" id="hint">雲をタップすると概要が開きます</span>
+    <button class="nb" id="prev" aria-label="前の年へ">←</button>
+    <div class="track" id="track"><svg id="tsvg" aria-hidden="true"></svg><svg class="mk2" id="mk2" viewBox="0 0 600 210" role="slider" tabindex="0" aria-label="航路の位置（ドラッグで移動）" aria-valuemin="2021" aria-valuemax="2027"><use href="#ship" class="ship" width="600" height="210"/></svg></div>
+    <button class="nb" id="next" aria-label="次の年へ">→</button>
+  </div>
+</div>
+
+<!-- ============ DETAIL ============ -->
+<style>
+#ov{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:16px;background:rgba(4,6,12,0);transition:background 1s ease;--ink:#f1f2f4;--mute:#aeb6c3;--line:rgba(255,255,255,.16);color:var(--ink)}
+#ov.on{background:rgba(4,6,12,.24)}#ov[hidden]{display:none}
+.big{background:linear-gradient(150deg,rgba(255,255,255,.11),rgba(255,255,255,.02) 55%,rgba(255,255,255,.06)),rgba(12,16,28,.16)!important;-webkit-backdrop-filter:blur(40px) saturate(1.5)!important;backdrop-filter:blur(40px) saturate(1.5)!important;width:min(640px,100%);max-height:calc(100dvh - 32px);overflow:auto;color:var(--ink);border-radius:30px;scrollbar-width:none}
+.big-top{padding:30px clamp(22px,4vw,38px) 18px;position:relative;overflow:hidden;border-bottom:1px solid var(--line)}
+.big-top .sh{position:absolute;right:-28px;bottom:-10px;width:min(300px,55%);opacity:.28}
+.big .sh :is(path,circle,rect,ellipse){stroke:#fff!important}
+.big-top .dt{font:200 clamp(42px,7vw,62px)/1 Jost,sans-serif;letter-spacing:.02em;position:relative}
+.big-top .k3{font:400 11px/1 Jost,sans-serif;letter-spacing:.3em;color:var(--mute);margin-bottom:12px;position:relative}
+.big-b{padding:24px clamp(22px,4vw,38px) 0}
+.big-b h2{margin:0;font-size:clamp(19px,2.4vw,22px);line-height:1.65;font-weight:700;text-wrap:pretty}
+.big-b p{margin:14px 0 22px;font-size:16px;line-height:1.95;color:#dde2ea}
+.tb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);margin:0 calc(-1*clamp(22px,4vw,38px))}
+.tb div{padding:12px clamp(14px,2vw,20px);border-right:1px solid var(--line);font-size:13px}
+.tb div:last-child{border-right:0}
+.tb small{display:block;font:400 10px/1.4 Jost,sans-serif;letter-spacing:.24em;color:var(--mute)}
+.tb .tags{font-size:12.5px;color:var(--ink);margin:0}
+.acts{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:16px clamp(22px,4vw,38px);border-top:1px solid var(--line)}
+.go{display:inline-flex;align-items:center;gap:10px;background:rgba(255,255,255,.92);color:#0c1220;text-decoration:none;padding:0 22px;min-height:46px;border-radius:99px;font-size:14px;letter-spacing:.12em;box-shadow:0 10px 30px -12px rgba(255,255,255,.5)}
+.go:hover{background:#fff}
+.nv{display:flex;gap:6px;margin-left:auto;align-items:center}
+.nv button,.x{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font:300 17px Jost,sans-serif}
+.nv button:hover,.x:hover{background:rgba(255,255,255,.2)}
+.nv span{font:300 13px Jost,sans-serif;color:var(--mute);min-width:64px;text-align:center;letter-spacing:.1em}
+.x{position:absolute;right:14px;top:14px;z-index:2}
+.src{font-size:11.5px;color:var(--mute);padding:0 clamp(22px,4vw,38px) 18px}
+@media(max-width:520px){.tb{grid-template-columns:1fr 1fr}.tb div:last-child{grid-column:1/-1;border-top:1px solid var(--line)}}
+</style>
+<div id="ov" hidden>
+  <article class="big glass" id="big" role="dialog" aria-modal="true" aria-labelledby="bt">
+    <button class="x" id="bx" aria-label="閉じる">×</button>
+    <div class="big-top">
+      <svg class="sh" viewBox="0 0 600 210" aria-hidden="true"><use href="#ship" class="ship" width="600" height="210"/></svg>
+      <div class="k3 num" id="bno"></div>
+      <div class="dt num" id="bd"></div>
+    </div>
+    <div class="big-b">
+      <h2 id="bt"></h2>
+      <p id="bs"></p>
+      <div class="tb"><div><small>CATEGORY</small><span id="bc"></span></div><div><small>THEME</small><div class="tags" id="bg"></div></div><div><small>YEAR</small><span id="by"></span></div></div>
+    </div>
+    <div class="acts">
+      <a class="go" id="bl" href="#" target="_blank" rel="noopener">元の記事を読む <span aria-hidden="true">→</span></a>
+      <div class="nv"><button id="bp" aria-label="前のカード">←</button><span id="bn"></span><button id="bnx" aria-label="次のカード">→</button></div>
+    </div>
+    <div class="src">概要は元記事をもとに要約しています。</div>
+  </article>
+</div>
+
+<script type="module">
+/* ================= DATA ================= */
+const D=[
+["2021/10/1","P","8","10月1日、梓総合研究所がスタートしました！","社会課題への取り組みを推進する新会社として設立。空港運営の効率化、建築分野の脱炭素、未来の建築家を育む次世代教育を柱に掲げて歩み出した。","org",1],
+["2021/10/18","N","48","梓設計75周年記念WEBギャラリーを開設","アーキツインと協業し、梓設計本社 Haneda Sky Campus のデジタルツイン上に、膨大な建築アーカイブを構築した。","dx"],
+["2021/11/15","P","99","長崎空港で先端的実証研究をスタート。","長崎空港ターミナルビルで、維持管理の高度化、旅客混雑の緩和、情報提供による満足度向上をデジタル技術で目指す実証研究を開始。","air",1],
+["2021/12/2","I","96","年末年始休業日のお知らせ。","創立してはじめての年末。2021年12月28日から2022年1月3日までを休業日とした。","org"],
+["2022/2/2","P","118","ぴあと梓総研、スポーツビジネスで連携。","ぴあと手を組み、スタジアム・アリーナの低稼働率の是正や地方創生での役割強化など、スポーツ領域の課題解決に乗り出した。","co",1],
+["2022/4/19","E","127","Japan Sports Week 2022に出展いたします！","東京ビッグサイトの展示会に、ぴあとの共同ブース「超満員」で出展することを告知。","co"],
+["2022/5/23","N","136","施設データプラットフォーム AIR-Plate™（特許出願中）のご紹介","日刊建設通信新聞社のWEBセミナーで「つくるBIMからつかうBIMへ」と題し、開発中のAIR-Plateを紹介した。","plate"],
+["2022/5/31","N","212","HUMAN STORY より取材を受けました","当時の代表取締役社長・田中明彦が、HUMAN STORY の取材を受けた。","org"],
+["2022/6/7","E","145","Japan Sports Week 2022にぴあ株式会社と共同出展！","3日間で延べ約500名が来場。両社連携によるスタジアム・アリーナ整備や、リーグ・クラブの課題解決策を紹介した。","co"],
+["2022/6/8","E","148","マインクラフトを活用したものづくり＆建築ワークショップを開催！","「こどもけんちくか プログラム Vol.1」。初対面の小学生24名がチームで建築をつくり、こだわりをプレゼンした。","dx"],
+["2022/6/14","N","140","共著「建築都市分野におけるカーボン・トレーディング」発刊！","建物どうし、あるいは建物と森林・再エネ設備の間でカーボン・クレジットを取引する仕組みを提案する共著が刊行された。","wood"],
+["2022/9/2","N","198","長崎空港で混雑緩和の実証実験をスタート","旅客混雑の緩和と情報提供による満足度向上をねらい、長崎空港で実証実験を開始した。","air"],
+["2022/10/12","E","233","11/17 セミナー開催「脱炭素時代を迎えて」","カーボン・トレーディング書籍の発刊を機に、駒場コンベンションホールとオンラインでセミナーを開いた。","wood"],
+["2022/12/1","E","294","UNREAL FEST WEST ’22 AIR-Plateの発表","Epic Games 主催のイベントで、ホロラボとともに Notion と Unreal Engine をつなぐ技術を紹介した。","plate"],
+["2023/2/2","P","286","梓総研・ぴあ／次世代型のパノラマビューシステムを開発","観客席を生成する3Dプログラムとぴあのチケッティングを融合。チケット購入時に、各席からの眺めをパノラマで確かめられるようにした。","dx co"],
+["2023/2/6","E","292","BIMの日2023シンポジウム「BEYOND BIM ―BIMを超えて、建築情報の民主化を考える」","日本建築学会主催のシンポジウムに取締役・墓田がパネリストとして登壇し、AIR-Plateを紹介しながらBIMの民主化を議論した。","plate"],
+["2023/3/10","N","311","未来の設計事務所・AI","人とAIの対話で一人ひとりの発想の種を育て、新しい設計事務所のかたちを生み出すという研究テーマを発信。","dx"],
+["2023/3/10","N","330","ファンド・未来創造","産業や社会を変える技術の融合をめざし、ベンチャーや事業、コンセプトに投資していく方針を示した。","co"],
+["2023/3/10","N","310","三百年木造構想・脱炭素","日本の森を活かした長寿命木造で、年間1億トンの脱炭素クレジット創出を目指す構想を紹介した。","wood"],
+["2023/3/11","N","309","AIR-Plate・建築DX（BIM）","3次元で操作するUI、万全のセキュリティ、容量無制限のデータ格納で、施設の維持管理を進化させるAIR-Plateを紹介。","plate"],
+["2023/3/15","N","333","日経アーキテクチャー3月号にAIR-Plate™が掲載されました。","開発中のAIR-Plateが誌面で紹介された。4月末のα版リリースに向けて準備が進む。","plate"],
+["2023/4/12","P","346","AIR投資事業有限責任組合 設立のお知らせ","梓設計と共同で、総額3億円の第1号ファンド「AIR投資事業有限責任組合」を設立した。","co",1],
+["2023/4/17","E","355","ホロラボカンファレンス2023にてAIR-Plateをプレゼン","ホロラボ主催のカンファレンスに登壇し、開発の進むAIR-Plateを紹介した。","plate"],
+["2023/5/12","P","367","施設運営のDXを推し進める新しいBIM-FMのカタチ AIR-Plate™を開発","建物の長寿命化と脱炭素に向けたBIM-FMソリューション「AIR-Plate™」の開発を発表（特許出願中）。","plate",1],
+["2023/6/5","P","388","AIR投資事業有限責任組合 第1号投資（(株)Opening Line宛 第三者割当増資引受）","ラックと共同で、ブロックチェーン技術を使ったファイル共有システムを開発するOpening Lineへ出資した。","co"],
+["2023/6/7","I","410","研究理事 コラムページ近日公開！","AI、カーボンニュートラル、スマートシティなどを研究理事が発信する新しいWebコンテンツを予告した。","org"],
+["2023/6/30","I","429","識者の見聞録（研究理事）の掲載開始！","研究理事による「識者の見聞録」がスタート。月1回のペースで研究動向を届けていく。","org"],
+["2023/10/20","E","534","KRI クライアントコンファレンス＆ワークショップ2023：AIR社長 田中明彦 講演およびパネルディスカッションに参加","田中が「設計士が森を観て考えたこと」と題して三百年木造を語り、パネルディスカッションにも参加した。","wood"],
+["2023/11/15","N","560","AIR-Plateが『日経テクノロジー展望2024 世界を変える100の技術』に掲載されました！","施設情報をかんたんに管理し効率的な運用を可能にするサービスとして、AIR-Plateが取り上げられた。","plate"],
+["2023/12/15","N","606","情報シンポ AIJISA 2023 HYBRIDで論文を発表","2D図面から情報を取り出し維持管理データベースと連携させる、図面情報の二次利用に関する論文を発表した。","plate"],
+["2023/12/21","I","610","柴崎先生のコラム「モバイル位置データを利用した人の行動解析の現状と今後の展望」を公開しました","研究理事・柴崎亮介氏のコラムを2部構成で公開した。","org"],
+["2024/2/7","I","641","新研究理事 就任のお知らせ","都市再生やスマートシティの研究で知られる、東京大学副学長の出口敦氏が研究理事に就任した。","org"],
+["2024/2/29","N","671","2月28日に開業した「terminal.0 HANEDA」についてインタビューを受けました！","未来の空港を生む研究拠点の開業にあわせ、取締役・墓田がインタビューに応じた。空港へのAIR-Plate導入に向けた実証も進行中。","air"],
+["2024/3/13","P","692","未来の社会変革に備えるための施設DX AIR-Plate™をリリース！","Notionをコアに、API連携で自在に拡張できる施設運営DXソリューションを、梓設計と共同でリリースした。","plate",1],
+["2024/3/18","P","696","AIR投資事業有限責任組合 第2号投資 デザミス株式会社宛 第三者割当増資引受実施","IoTで牛の生育を管理するクラウドサービスのデザミスに出資。一次産業のスマート化と脱炭素を後押しする。","co"],
+["2024/4/1","N","715","月刊プロパティマネジメント 2024年4月号にAIR-Plateが掲載されました！","不動産経営の専門誌でAIR-Plateが紹介された。","plate"],
+["2024/6/13","I","758","プライバシーマーク（Pマーク）および ISMS ISO27001認証を取得","事業の広がりにあわせてデータ管理の体制を強化し、プライバシーマークとISMS（AIR-Plate対象）の2つの認証を取得した。","org",1],
+["2024/6/25","E","767","九州ホーム&ビルディングショーに梓総合研究所と梓設計が共同で出展","福岡市の展示会で「カーボンニュートラルソリューション展」をテーマに出展。AIRは「森と都市を創る―Forest Smart City」を紹介した。","wood"],
+["2024/8/8","P","790","施設総合管理システム AIR-Plate 事業における業務協定の締結について","芙蓉総合リースとAIR-Plate事業の業務協定を締結し、普及に向けた体制を整えた。","plate co"],
+["2024/11/29","P","WnEq3phw","長崎空港旅客ターミナルビルでBIMを活用した施設管理システムの運用開始","図面情報の整理と維持管理ノウハウの継承を目的に、長崎空港ビルディングがAIR-Plateの運用を開始。3年前に始めた実証研究が実を結んだ。","air plate",1],
+["2024/12/2","I","Sfj0WfP5","コーポレートサイトをリニューアルしました","梓総合研究所のコーポレートサイトを全面的にリニューアルした。","org"],
+["2025/4/9","E","vcFVEvyi","Passenger Terminal EXPO 2025の講演に登壇しました","マドリードで開かれた世界最大級の空港カンファレンスで、墓田が羽田空港の「未来の空港」に向けた戦略を発表した。","air"],
+["2025/5/13","N","f5qVqqpH","『当事者参画のユニバーサルデザイン 対話から成し遂げた国立競技場』が刊行されました","墓田が共著者として参加。国立競技場のユニバーサルデザインを、当事者・設計者・行政の視点から記録した一冊。","org"],
+["2025/6/25","I","i0R55ZFE","代表取締役社長就任のお知らせ","株主総会で墓田京平が代表取締役社長に就任。新任の安野芳彦を加え、取締役4名の新体制がスタートした。","org",1],
+["2025/8/18","N","Ize_-PsQ","東京大学スマートシティスクール（第5〜7期）に受講生を派遣しました","東京大学大学院の実践的なプログラムに3期にわたり受講生を派遣し、都市の課題と提案に取り組んだ。","dx"],
+["2025/9/1","E","4ONonXEY","Digital戦略責任者フォーラム2025秋－東京会議－ 登壇","墓田が「生成AIを活用したSNS型プラットフォーム構想 ―暗黙知を次世代につなぐ―」と題して講演した。","dx"],
+["2025/10/21","E","QuWBlL9f","BIMマネージャー・コーディネータ育成のためのセミナー＋維持管理のお知らせ","日本建築士会連合会のBIMセミナーに協力。2025年度は新たに維持管理編のテキストも発刊された。","plate"],
+["2025/11/13","E","cxkuf1pK","「日経NIKKEI SDGs FESTIVAL」で登壇します","日経グリーンインフライニシアチブの森林価値創造シンポジウムで、AIRの墓田と梓設計の古郡が講演することを告知した。","wood"],
+["2025/12/26","I","oY98cpmF","年末のご挨拶","新体制で歩んだ1年への感謝とともに、これからのビジョンを動画にまとめたグリーティングサイトを公開した。","org"],
+["2026/1/7","E","23pLRqvy","日経グリーンインフライニシアチブで登壇しました","「木と紡ぐリジェネラティブな未来」と題した講演のアーカイブが、日経チャンネルで公開された。","wood"],
+["2026/1/21","N","oO3hoW9s","AIR×梓設計「木と紡ぐリジェネラティブな未来」特設サイトを公開しました","森林・都市・建築を守るだけでなく再生へ導くための、ビジョンと取り組みを発信する特設サイトを開設した。","wood"],
+["2026/1/22","N","Bqn8WMJw","速水亨氏（速水林業代表）×有吉匡（梓設計社長）／対談記事を日本経済新聞に広告掲載しました","林業家の速水亨氏と梓設計社長の有吉匡が、都市と森をつなぐ「リジェネラティブな循環のデザイン」を語り合った。","wood"],
+["2026/3/5","P","0IZ568H4","金沢21世紀美術館の展示計画に、AIRのデジタルツイン技術が活用されました","3DスキャンとRhinocerosで現地空間をデジタル化し、ベルリン在住のアーティストが遠隔で作品配置を検討するプロセスを支援した。","dx"],
+["2026/4/7","E","hJELAmYn","梓設計・梓総合研究所「三百年木造構想」始動。第一回セミナー「檜原村から考える 木と共にある未来」を開催","設計者と森林・木材流通の現場を直接つなぐセミナーシリーズが、東京都檜原村から始まった。","wood",1],
+["2026/4/9","N","qwRW4rrG","【メディア掲載】『日経アーキテクチュア』2026年4月9日号に掲載されました","特集「建築×AI 大研究」で、墓田がAIによるパラダイムシフトと、設計事務所が向き合うべき本質的な目的を語った。","dx"],
+["2026/4/9","E","q9an_2mF","「第2回研究理事総会」を開催しました","7つの重点プロジェクトを報告し、建築と先端技術を融合して未来を形づくる「AIR 3.0」への展望を研究理事と共有した。","org",1],
+["2026/5/21","E","2KA3FgYm","セミナーシリーズ第一回「檜原村から考える木と共にある未来」レポート公開","檜原村で開いたセミナーの内容を、前編・後編のレポートにまとめて公開した。","wood"],
+["2026/5/30","E","xd4nuoiK","【登壇情報】英国の国際イベント「Digital Construction Week 2026」に登壇します","梓設計、東京大学 池田靖史研究室と共同で、木材を都市のストック資源としてデジタルで管理する「Sustainable Digital Wood」を提唱。","wood dx"],
+["2026/6/2","I","2umcwbtT","【レポート公開】「第2回研究理事総会」詳細レポートを公開しました","研究理事総会での議論と未来への展望を、詳細なレポートとして公開した。","org"],
+["2026/6/17","P","5SabJEZp","コアコンセプト・テクノロジーと梓総合研究所、BIMプラットフォーム「AIR-Plate」販売に係る協業を開始","建築の専門知とNotion・BIMの知見を掛け合わせ、建築DX・維持管理DXの普及を加速させる協業を開始した。","plate co"],
+["2026/7/3","N","tRI-O8zT","「第142回プラチナ懇談会」参加のご報告","プラチナ構想ネットワークの少人数の会員会合に、前田隆専務執行役員が参加した。","org"],
+["2026/7/9","P","y1Z008r0","大阪・関西万博の大屋根リングを次世代へ継承するデジタルアーカイブプロジェクト「Record-RING」始動","会期終了直後の空撮3Dスキャンをもとに、大屋根リングを3DGSで「ありのまま」再現し、無償公開するプロジェクト。","dx wood",1],
+["2026/7/9","I","s7qTOXyk","梓設計80周年記念『建築画報』特集 Dialogue A・B を開催しました","研究理事と梓設計の設計者が「不確かな時代に、設計者は何をつくり続けるのか」を語り合った。","org"],
+["2026/8/6","P","5GJuQY9N","AIR投資事業有限責任組合 第3号投資","数学を基盤とする独自AIを持つ東大発スタートアップ、Arithmerへ出資。AI時代の建築設計とライフサイクルコンサルティングを目指す。","co dx"],
+["2026/8/12","N","rgGNcuty","世界的な建築教育機関「AAスクール」主催のワークショップに協賛しました","日本の伝統的な木造技術とデジタルファブリケーションの融合を探る、AA Visiting School に協賛した。","wood"],
+["2026/8/27","I","7ijZTbSG","鹿児島大学と「木造建築設計手法の高度化」に関する共同研究契約を締結しました","地域の森林資源とサプライチェーンを設計の初期段階から組み込む木造設計手法を、寺岡行雄教授と共同で研究する。","wood"],
+["2026/8/31","I","I5_GjSig","大阪・関西万博「大屋根リング」の解体材を引き取り、梓設計本社に設置しました","万博のシンボルだった大屋根リングの解体材を引き取り、梓設計本社に設置した。","wood"],
+["2026/9/1","N","XoIZ2pm7","【メディア掲載】『ARCHIES vol.9』に梓総合研究所（AIR）およびAX-teamの取材記事が掲載されました","建築家・プログラマーの高木秀太氏による「デジタルチーム訪問」で、梓設計 AX-team と AIR のデジタル領域が紹介された。","dx"],
+["2026/10/1","P","USIKaa84","株式会社梓総合研究所 AIR 創立5周年","「分野を越え、次世代に必要とされる研究領域を切り拓く」。研究にとどまらず、成果を社会の中で確かめ実装していく決意を新たにした。","org",1],
+["2026/10/8","P","oLr4unh8","梓設計・梓総合研究所とMESON、XRギャラリー「Immersive Wood Gallery」を共創","梓設計80周年記念事業として、Apple Vision Proで木の循環と設計思想を体感するXRギャラリーを共創した。","dx wood",1],
+["2026/10/16","N","ggR9AHt3","【メディア掲載】『建設通信新聞』2026年10月8日付「梓設計80周年特集号」に掲載されました","木造・木質化や既存ストック再生をテーマにした特集で、AIRの三百年木造構想の考え方が紹介された。","wood"],
+["2026/10/16","N","KezI_WWC","【メディア掲載】『日刊建設工業新聞』2026年10月8日付「梓設計80周年特集号」に掲載されました","AIとデジタルがテーマの特集。松尾豊氏と有吉匡の座談会の進行を墓田が務め、AIR-Plateも紹介された。","dx"],
+["2026/10/23","I","wyg_Di7z","弊社が利用するWebサイト制作サービスへの不正アクセスに関するお知らせ","利用している外部サービスへの不正アクセスにより、お問い合わせフォームの情報が流出した可能性があることを報告し、お詫びした。","org"],
+["2026/11/27","N","Tt_9lILS","【メディア掲載】梓設計80周年記念『建築画報』No.407「WE ARE A Legacy of \"We\"」に座談会が掲載されました","梓設計80周年記念号の第3章「100周年に向けて」に、研究理事と設計者による座談会が収録された。","org"]
+];
+const AIRLOGO=`<path d="M302.08,101.22l.12-.04c34.71-.44,52.86-25.6,52.86-50.22v-.48c0-12.46-4.39-23.71-12.36-31.68-10.45-10.45-26.88-16.19-46.29-16.19h-64.25v163.84h14.02v-64.95h25.39l-6.77-14.02h-18.63V16.18h48.8c28.08,0,44.85,13.09,44.85,35.03v.48c0,21.81-18.12,36.47-45.09,36.47h-14.21l59.62,123.95h15.19l-53.25-110.88"/><polyline points="80.01 0 0 166.4 15.35 166.4 28.82 138.37 116.06 138.37 109.58 124.35 35.55 124.35 80 31.85 144.72 166.4 159.93 166.4 80.01 0"/><rect x="178.38" y="2.55" width="14.35" height="163.84"/>`;
+const SHIP=`<path class="env" d="M92 95C92 52 190 33 335 33C478 33 562 60 562 95C562 130 478 157 335 157C190 157 92 138 92 95Z"/>
+<path class="fin" d="M134 60L88 22H60L74 66Z"/><path class="fin" d="M134 130L88 168H60L74 124Z"/><path class="fin" d="M116 92L34 90V100L116 98Z"/>
+<path d="M98 80C210 52 452 50 556 82"/><path d="M98 110C210 138 452 140 556 108"/><path d="M96 95H560" opacity=".45"/>
+<path d="M176 40Q189 95 176 150"/><path d="M256 35Q270 95 256 155"/><path d="M336 33Q351 95 336 157"/><path d="M416 35Q430 95 416 155"/><path d="M494 45Q505 95 494 145"/>
+<circle cx="565" cy="95" r="3"/>
+<path d="M312 156L306 172M396 155L402 172M342 157V172M372 157V172"/><path d="M240 151L300 180M474 146L408 180" opacity=".55"/>
+<rect class="fin" x="294" y="172" width="118" height="24" rx="11"/><path d="M312 179h9v7h-9zM329 179h9v7h-9zM346 179h9v7h-9zM363 179h9v7h-9zM380 179h9v7h-9z"/>
+<path d="M276 184h18M412 184h16"/><ellipse class="prop" cx="274" cy="184" rx="2.5" ry="13"/><ellipse class="prop" cx="430" cy="184" rx="2.5" ry="13"/>`;
+const STREAM=`<path d="M262 184C200 184 140 186 -60 182"/><path d="M262 190C190 192 110 198 -80 196" style="animation-duration:2.1s"/><path d="M66 26C20 24 -20 28 -90 24" style="animation-duration:2.4s"/><path d="M66 164C14 168 -30 166 -100 170" style="animation-duration:1.9s"/><path d="M30 95C0 95 -30 94 -70 96" style="animation-duration:1.3s"/>`;
+document.getElementById("ship").innerHTML=SHIP+`<g class="lg" transform="translate(296,74) scale(.2)">${AIRLOGO}</g>`;
+
+const TH={plate:"AIR-Plate・BIM/FM",wood:"木と脱炭素",air:"空港",co:"共創・投資",dx:"デジタル・AI",org:"組織と発信"};
+const CAT={P:"プレスリリース",N:"ニュース・トピックス",E:"イベント",I:"お知らせ"};
+const YR={
+2021:["はじまり","10月1日に創立。空港、脱炭素、次世代教育を掲げ、長崎空港での実証研究と、梓設計75周年のデジタルギャラリーから歩み出した。"],
+2022:["共創の芽","ぴあとのスポーツ連携、長崎空港での混雑緩和実証、カーボン・トレーディングの共著、子どもたちとのワークショップ。AIR-Plateの構想が姿を見せはじめる。"],
+2023:["かたちにする","AIR-Plateの開発を発表し、総額3億円のAIRファンドを設立して第1号投資へ。研究理事による「識者の見聞録」も始まった。"],
+2024:["社会へ届ける","AIR-Plateを正式リリースし、長崎空港で運用開始。PマークとISMSを取得し、パートナーとの協定でひろげる体制を整えた。"],
+2025:["新しい体制","墓田京平が代表取締役社長に就任。国際会議での登壇やユニバーサルデザインの書籍刊行、森と都市をつなぐ発信が続いた。"],
+2026:["次の5年へ","三百年木造構想が始動し、大屋根リングのRecord-RING、Immersive Wood Gallery、第3号投資。そして10月1日、創立5周年を迎えた。"]
+};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const items=D.map((r,i)=>{const [y,m,d]=r[0].split("/").map(Number);return{i,y,m,d,t:new Date(y,m-1,d),cat:r[1],u:"https://azs-air.co.jp/pickup/"+r[2],title:r[3],sum:r[4],th:r[5].split(" "),ms:!!r[6]}});
+const N=items.length;
+const fmt=it=>`${it.y}.${String(it.m).padStart(2,"0")}.${String(it.d).padStart(2,"0")}`;
+const no=i=>"No."+String(i+1).padStart(2,"0");
+const tagHtml=it=>it.th.map(k=>`<span style="--c:var(--${k})">${TH[k]}</span>`).join("");
+const years=[...new Set(items.map(i=>i.y))];
+const STEPS=[...years,"next"];
+const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
+let step=0,busy=false,theme="";
+$("opc").textContent=N;
+
+/* ================= THREE (loaded safely; the page still works without it) ================= */
+let THREE=null,FontLoader=null,TextGeometry=null,RoomEnvironment=null;
+try{THREE=await import("three");
+  [{FontLoader},{TextGeometry},{RoomEnvironment}]=await Promise.all([import("three/addons/loaders/FontLoader.js"),import("three/addons/geometries/TextGeometry.js"),import("three/addons/environments/RoomEnvironment.js")])}catch(e){THREE=null}
+
+const air=$("air"),lbl=$("lbl"),app=$("app");
+const FOV=50,TANH=Math.tan(FOV*Math.PI/360);
+let VW=innerWidth,VH=innerHeight,mob=VW<700,AR=air.getBoundingClientRect();
+function sizes(){VW=innerWidth;VH=innerHeight;mob=VW<700;AR=air.getBoundingClientRect()}
+sizes();
+
+/* ---------- the flight path: every notice in date order, a year gate before each year ---------- */
+const GATE=170,FIRST=165,GAP=82,VIEW=96,R0=12.5;
+const T=[],gates={};
+{let z=-40;years.forEach(y=>{z-=GATE;gates[y]=z;z-=FIRST;items.filter(i=>i.y===y).forEach(it=>{T[it.i]={z,side:it.i%2?1:-1,yo:((it.i*37)%9-4)*1.6+27,r:R0*(it.ms?1.28:1)};z-=GAP})});
+ gates[2027]=T[N-1].z-150;var START=gates[years[0]]+300,ENDZ=gates[2027]-110}
+const GV=118;const MARKS=[];
+const LM=[{x:-140,z:gates[2021]-480},{x:150,z:gates[2025]-560}];   /* where the stadium and the ring sit, each in its own little city */
+const END0V=T[items.findIndex(i=>i.y===2026)+4].z+120;   /* from mid-2026 on: forest on the left, sea in the middle, city on the right */                                   // where the camera stops to face a year gate
+const camAt=i=>T[i].z+VIEW;                 // camera position that puts notice i close in front
+const xoff=()=>{const hw=VIEW*TANH*(VW/VH);return Math.min(31,hw*(mob?.42:.62))};
+function nearIdx(cz){let b=0,bd=1e9;for(let i=0;i<N;i++){const d=Math.abs(camAt(i)-cz);if(d<bd){bd=d;b=i}}return b}
+function stepAt(cz){if(cz<camAt(N-1)-GAP*.9)return STEPS.length-1;let s=0;years.forEach((y,i)=>{if(cz<=gates[y]+GV+20)s=i});return s}
+
+/* ---------- palette from CSS (resolves light-dark) ---------- */
+const probe=document.createElement("i");probe.style.cssText="position:absolute;visibility:hidden";document.body.appendChild(probe);
+const css=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};
+const P={};
+function readPalette(){if(!THREE)return;for(const k of["g0","g1","g2","g3","g4","ink","acc","plate","wood","air","co","dx","org"])P[k]=new THREE.Color(css("--"+k))}
+
+/* ---------- scene ---------- */
+let renderer=null;
+if(THREE){try{renderer=new THREE.WebGLRenderer({canvas:$("gl"),antialias:true})}catch(e){renderer=null}}
+const GL=!!renderer;
+if(!GL)air.classList.add("nogl");
+
+const GY0=-26,ZL=2400,END0=END0V;let logoMat,mtn,hemiL,sunL,bldg,trees,lastCell=1e9,white,ink,win,dep=0,epiShown=null,shipOut=[],ground,groundMat,scene,camera,bg,bgMat,shipG,props=[],streamGeo,streamMat,streamPts=[],dust,dustPos,orbs=[],numerals=[],mats=[];
+const oVS=`uniform float t;void main(){vec3 p=position+normal*t;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`;
+const oFS=`uniform vec3 c;uniform float op;void main(){gl_FragColor=vec4(c,.55*op);
+#include <colorspace_fragment>
+}`;
+function outlineMat(t){const m=new THREE.ShaderMaterial({uniforms:{c:{value:new THREE.Color(0xffffff)},t:{value:t},op:{value:1}},vertexShader:oVS,fragmentShader:oFS,transparent:true,depthWrite:false,side:THREE.BackSide});return m}
+const smooth=g=>{g.deleteAttribute("normal");g.deleteAttribute("uv");g=BGU.mergeVertices(g,1e-3);g.computeVertexNormals();return g};
+let BGU=null;
+
+if(GL){
+  BGU=await import("three/addons/utils/BufferGeometryUtils.js");
+  readPalette();
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+  scene=new THREE.Scene();
+  camera=new THREE.PerspectiveCamera(FOV,1,.5,9000);scene.add(camera);
+  const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),.04).texture;
+  hemiL=new THREE.HemisphereLight(0xffffff,0xc7d3cc,.9);scene.add(hemiL);
+  sunL=new THREE.DirectionalLight(0xffffff,1.3);sunL.position.set(.5,.6,-1);scene.add(sunL);
+
+  /* animated gradient sky: a large plane carried by the camera (glass refracts it) */
+  /* dawn sky: deep navy above, through mauve and cream to a burning horizon; the sun waits ahead and brightens as the years go by */
+  bgMat=new THREE.ShaderMaterial({depthWrite:false,uniforms:{t:{value:0},a:{value:1},hy:{value:.4},pr:{value:0},sun:{value:new THREE.Vector2(.7,.3)},moon:{value:new THREE.Vector2(.24,.8)},star:{value:new THREE.Vector2(.84,.9)},mf:{value:1},si:{value:.4},stf:{value:1}},
+    vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform float t,a,hy,pr,si,stf,mf;uniform vec2 sun,moon,star;varying vec2 vUv;
+      vec3 skyN(float d){
+        vec3 c=vec3(.01,.008,.012);
+        c=mix(c,vec3(.07,.025,.04),smoothstep(-.06,0.,d));
+        c=mix(c,vec3(.24,.08,.09),smoothstep(-.008,.0,d));
+        c=mix(c,vec3(.17,.12,.2),smoothstep(.0,.035,d));
+        c=mix(c,vec3(.07,.08,.16),smoothstep(.035,.18,d));
+        c=mix(c,vec3(.025,.035,.08),smoothstep(.18,.6,d));
+        return c;}
+      vec3 skyM(float d){
+        vec3 c=vec3(.06,.03,.02);
+        c=mix(c,vec3(.6,.22,.12),smoothstep(-.06,0.,d));
+        c=mix(c,vec3(1.,.74,.4),smoothstep(-.01,.012,d));
+        c=mix(c,vec3(.99,.93,.83),smoothstep(.012,.05,d));
+        c=mix(c,vec3(.8,.83,.86),smoothstep(.05,.13,d));
+        c=mix(c,vec3(.47,.6,.77),smoothstep(.13,.28,d));
+        c=mix(c,vec3(.25,.38,.61),smoothstep(.28,.52,d));
+        c=mix(c,vec3(.17,.27,.48),smoothstep(.52,.8,d));
+        return c;}
+      vec3 sky(float d){
+        vec3 c=vec3(.03,.012,.01);
+        c=mix(c,vec3(.42,.08,.05),smoothstep(-.06,0.,d));
+        c=mix(c,vec3(.86,.2,.15),smoothstep(-.012,.0,d));
+        c=mix(c,vec3(.97,.66,.2),smoothstep(.0,.016,d));
+        c=mix(c,vec3(.91,.85,.74),smoothstep(.016,.05,d));
+        c=mix(c,vec3(.68,.62,.58),smoothstep(.05,.11,d));
+        c=mix(c,vec3(.38,.33,.41),smoothstep(.11,.2,d));
+        c=mix(c,vec3(.13,.19,.33),smoothstep(.2,.36,d));
+        c=mix(c,vec3(.1,.13,.21),smoothstep(.36,.7,d));
+        return c;}
+      void main(){vec2 p=vUv;float b=.012*sin(t*.13);float d=p.y-hy+b;
+        vec3 col=mix(mix(skyN(d),sky(d),smoothstep(0.,.62,pr)),skyM(d),smoothstep(.62,1.,pr));
+        vec2 sp=sun;vec2 q=(p-sp)*vec2(a,1.);float r=length(q);
+        col+=vec3(1.,.96,.88)*exp(-r*r/(.0018+.0014*pr))*si*.9*smoothstep(-.004,.006,d);
+        col+=vec3(1.,.78,.5)*exp(-r/(.09+.05*pr))*.35*si*smoothstep(-.1,.05,d+.05);
+        col+=vec3(1.,.55,.3)*exp(-abs(d)*60.)*exp(-abs(q.x)*2.2)*.25*si;
+        vec2 s=(p-star)*vec2(a,1.);float tw=.8+.2*sin(t*2.3);
+        float st=exp(-length(s)*260.)*1.4+exp(-abs(s.x)*1400.)*exp(-(s.y<0.?abs(s.y)*7.:abs(s.y)*45.))*.85+exp(-abs(s.y)*1400.)*exp(-abs(s.x)*55.)*.6;
+        col+=vec3(1.,.97,.9)*st*tw*stf;
+        vec2 mq=(p-moon)*vec2(a,1.);float mr=length(mq);float low=smoothstep(.22,0.,moon.y-hy);
+        vec3 mc=mix(vec3(.97,.95,.88),vec3(1.,.74,.48),low);
+        float disk=1.-smoothstep(.029,.032,mr),shade=1.-smoothstep(.0282,.0312,length(mq-vec2(.0058,.0034)));
+        float above=smoothstep(-.002,.008,d);
+        col+=mc*disk*(1.-shade)*.75*mf*above;
+        col+=mc*exp(-mr*mr/.014)*.08*mf*above;
+        col+=mc*exp(-abs(d)*80.)*exp(-abs(mq.x)*7.)*.12*low*mf;
+        col+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
+        gl_FragColor=vec4(col,1.);
+        
+      }`});
+  bgMat.toneMapped=false;
+  bg=new THREE.Mesh(new THREE.PlaneGeometry(1,1),bgMat);bg.position.z=-3000;bg.renderOrder=-10;camera.add(bg);
+  /* the ground: a dark field of fine golden lines with glowing crosses, fading into the horizon haze */
+  /* the land below: forests, cities and the sea take turns along the flight path, under a faint golden survey grid */
+  groundMat=new THREE.ShaderMaterial({uniforms:{cam:{value:new THREE.Vector3()},t:{value:0},pr:{value:0},sunK:{value:.3},endZ:{value:END0}},
+    vertexShader:`varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+    fragmentShader:`uniform vec3 cam;uniform float t,pr,sunK,endZ;varying vec3 vW;
+      float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+      vec3 zones(vec2 w){float p=fract(-w.y/${ZL}.+.04*sin(w.x/260.)+.02*sin(w.x/97.));
+        float F=1.-smoothstep(.31,.35,p)+smoothstep(.96,1.,p),C=smoothstep(.31,.35,p)*(1.-smoothstep(.64,.68,p)),S=smoothstep(.64,.68,p)*(1.-smoothstep(.96,1.,p));
+        float e=smoothstep(endZ,endZ-300.,w.y);float lf=1.-smoothstep(-460.,-380.,w.x+30.*sin(w.y/180.)),lc=smoothstep(200.,290.,w.x+40.*sin(w.y/150.));
+        float cm=max(1.-smoothstep(330.,460.,length(w-vec2(${LM[0].x}.,${LM[0].z.toFixed(1)}))),1.-smoothstep(330.,460.,length(w-vec2(${LM[1].x}.,${LM[1].z.toFixed(1)}))));
+        F*=1.-cm;S*=1.-cm;C+=(1.-C)*cm;
+        return mix(vec3(F,C,S),vec3(lf,lc,1.-lc-lf),e);}
+      void main(){vec2 w=vW.xz;vec3 Z=zones(w);float dist=length(w-cam.xz),near=exp(-dist/600.),night=1.-.75*pr;
+        vec2 g=w/24.;vec2 f=abs(fract(g-.5)-.5);vec2 fw=fwidth(g);
+        float lx=1.-smoothstep(0.,fw.x*1.3,f.x),ly=1.-smoothstep(0.,fw.y*1.3,f.y),line=max(lx,ly);
+        float cross=max((1.-smoothstep(0.,fw.x*2.2+.006,f.x))*(1.-smoothstep(0.,.16,f.y)),(1.-smoothstep(0.,fw.y*2.2+.006,f.y))*(1.-smoothstep(0.,.16,f.x)));
+        /* forest */
+        float cn=n(w/9.)*.6+n(w/3.)*.4;vec3 forest=vec3(.008,.022,.014)+vec3(.02,.055,.03)*cn*(.4+.6*pr)+vec3(.03,.1,.045)*pr*pr*(.5+cn);
+        /* city: lit streets and windows */
+        vec2 cb=abs(fract(w/48.-.5)-.5);float street=1.-smoothstep(0.,.035+fwidth(w.x/48.),min(cb.x,cb.y));
+        vec2 wd=fract(w/3.2)-.5;float win=step(.72,h(floor(w/3.2)))*(1.-smoothstep(.08,.22,length(wd)))*(1.-street);
+        vec3 city=vec3(.012,.014,.02)+vec3(1.,.74,.42)*street*.55*night*(.5+.5*near)+mix(vec3(1.,.82,.55),vec3(.75,.85,1.),h(floor(w/3.2)+3.))*win*.7*night*(.3+.7*near);
+        /* sea: the sky and the sun on the water */
+        float wv=n(w*vec2(.04,.12)+vec2(t*.15,t*.05))*.6+n(w*vec2(.11,.3)-t*.2)*.4;
+        vec3 sky=mix(vec3(.07,.03,.06),mix(vec3(.5,.22,.14),vec3(.95,.72,.45),pr),pr*.9+.1);
+        vec3 sea=mix(vec3(.01,.025,.05)+vec3(.05,.12,.2)*pr*pr,sky*.85,smoothstep(80.,2000.,dist))+vec3(.03,.05,.09)*wv*(.4+.6*near);
+        float gl=exp(-abs(w.x-cam.x-sunK*(cam.z-w.y))/(8.+.05*dist))*smoothstep(.55,.9,wv)*(.15+.85*pr);
+        sea+=vec3(1.,.82,.58)*gl*1.7;
+        vec3 col=forest*Z.x+city*Z.y+sea*Z.z;
+        col+=(vec3(.75,.6,.33)*line*.12+vec3(1.,.92,.78)*cross*.35)*near*(1.-Z.z*.8)*(.55+.6*pr);
+        col=mix(col,mix(vec3(.08,.02,.03),vec3(.42,.17,.08),pr),smoothstep(300.,2700.,dist));
+        gl_FragColor=vec4(col,1.);
+      }`});
+  groundMat.extensions={derivatives:true};
+  ground=new THREE.Mesh(new THREE.PlaneGeometry(9000,9000),groundMat);ground.rotation.x=-Math.PI/2;ground.position.y=GY0;scene.add(ground);
+  /* buildings and trees, rebuilt cell by cell as the camera moves */
+  const bg1=new THREE.BoxGeometry(1,1,1);bg1.translate(0,.5,0);const tg1=new THREE.ConeGeometry(1,1,6);tg1.translate(0,.5,0);
+  bldg=new THREE.InstancedMesh(bg1,new THREE.MeshLambertMaterial({color:0x3a4554}),3600);
+  trees=new THREE.InstancedMesh(tg1,new THREE.MeshLambertMaterial({color:0x1e3d2a}),5200);
+  bldg.frustumCulled=trees.frustumCulled=false;bldg.count=trees.count=0;scene.add(bldg,trees);
+  scene.fog=new THREE.Fog(0x000000,220,1900);
+  /* far off on the horizon: just the outline of Mt. Fuji (shape traced from the reference) — no colour, a faint silhouette */
+  {const W=1150,H=W*180/963,P=[[-.55,0],[-.42,.03],[-.3,.07],[-.2,.11],[-.1,.17],[0,.3],[.083,.44],[.135,.58],[.182,.72],[.223,.86],[.258,.985],[.27,1],[.296,1],[.31,.98],[.353,.83],[.415,.69],[.457,.61],[.488,.53],[.519,.46],[.581,.34],[.644,.27],[.727,.21],[.82,.17],[.836,.185],[.851,.18],[.883,.11],[.94,.08],[1,.065],[1.12,.05],[1.25,.035],[1.4,.02],[1.55,.008],[1.65,0]];
+   const sh=new THREE.Shape();sh.moveTo(P[0][0]*W,0);P.forEach(([u,v])=>sh.lineTo(u*W,v*H));sh.closePath();
+   mtn=new THREE.Mesh(new THREE.ShapeGeometry(sh),new THREE.MeshBasicMaterial({color:0x2a3040,transparent:true,opacity:.3,fog:false,depthWrite:false}));
+   const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints(P.map(([u,v])=>new THREE.Vector3(u*W,v*H,1))),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.28,fog:false,depthWrite:false}));
+   mtn.add(ln);mtn.position.set(-2125,GY0-6,gates[2026]-6200);mtn.userData.H=H;mtn.renderOrder=-6;scene.add(mtn)}
+  /* 2021: the Japan National Stadium — layered timber eaves around an oval bowl, the pitch lit at night */
+  {const st=new THREE.Group(),cz=LM[0].z,A=1.28;st.position.set(LM[0].x,GY0,cz);st.scale.set(A*.66,.95,.66);
+   const wood=new THREE.MeshLambertMaterial({color:0x9c7a58}),roof=new THREE.MeshLambertMaterial({color:0xcfd4d8}),stand=new THREE.MeshLambertMaterial({color:0x5c6470});
+   const ringG=(r0,r1,y0,y1)=>{const p=[new THREE.Vector2(r0,y0),new THREE.Vector2(r1,y0),new THREE.Vector2(r1,y1),new THREE.Vector2(r0,y1),new THREE.Vector2(r0,y0)];return new THREE.LatheGeometry(p,96)};
+   [[62,104,0,3.2],[66,100,4.4,7.4],[70,95,8.6,11.4]].forEach(([a,b,y0,y1])=>{st.add(new THREE.Mesh(ringG(a,b,y0,y0+.9),wood));st.add(new THREE.Mesh(ringG(a+4,b-6,y0+.9,y1),stand))});
+   st.add(new THREE.Mesh(ringG(58,98,12.4,13.6),roof));
+   const bowl=new THREE.Mesh(ringG(34,62,0,11),stand);st.add(bowl);
+   const pitch=new THREE.Mesh(new THREE.CircleGeometry(34,64),new THREE.MeshLambertMaterial({color:0x2f6a3a,emissive:0x2d7a3c,emissiveIntensity:.6}));pitch.rotation.x=-Math.PI/2;pitch.position.y=.3;pitch.scale.set(1,.72,1);st.add(pitch);
+   const trk=new THREE.Mesh(new THREE.RingGeometry(34,40,64),new THREE.MeshLambertMaterial({color:0x8a3b2c,emissive:0x5a2418,emissiveIntensity:.4}));trk.rotation.x=-Math.PI/2;trk.position.y=.25;st.add(trk);
+   const glow=new THREE.Mesh(ringG(57.5,58.5,12.2,13.8),new THREE.MeshBasicMaterial({color:0xfff2d8}));st.add(glow);
+   scene.add(st);MARKS.push({x:LM[0].x,z:cz,a:104*A*.66+10,b:80})}
+  /* 2025: the Expo 2025 Grand Ring — a timber lattice ring with a green roof walk */
+  {const rg=new THREE.Group(),cz=LM[1].z,R0=270,R1=300,H=17;rg.position.set(LM[1].x,GY0,cz);rg.scale.setScalar(.36);
+   const wood=new THREE.MeshLambertMaterial({color:0xb08560}),green=new THREE.MeshLambertMaterial({color:0x1f4a2a});
+   const lathe=(r0,r1,y0,y1)=>new THREE.LatheGeometry([new THREE.Vector2(r0,y0),new THREE.Vector2(r1,y0),new THREE.Vector2(r1,y1),new THREE.Vector2(r0,y1),new THREE.Vector2(r0,y0)],180);
+   rg.add(new THREE.Mesh(lathe(R0-2,R1+2,H,H+1.6),wood));rg.add(new THREE.Mesh(lathe(R0+3,R1-3,H+1.6,H+2.3),green));
+   for(const y of[5.5,11])for(const r of[R0,R1])rg.add(new THREE.Mesh(lathe(r-.6,r+.6,y,y+.9),wood));
+   const post=new THREE.BoxGeometry(1.2,H,1.2);post.translate(0,H/2,0);const n=240,pm=new THREE.InstancedMesh(post,wood,n*3);let k=0;const m4=new THREE.Matrix4();
+   for(let i=0;i<n;i++){const a=i/n*Math.PI*2;for(const r of[R0,(R0+R1)/2,R1]){m4.makeRotationY(-a).setPosition(Math.cos(a)*r,0,Math.sin(a)*r);pm.setMatrixAt(k++,m4)}}
+   rg.add(pm);scene.add(rg);MARKS.push({x:LM[1].x,z:cz,a:R1*.36+10,b:R1*.36+10})}
+
+  /* drifting motes to feel the speed */
+  const DN=700;dustPos=new Float32Array(DN*3);
+  for(let k=0;k<DN;k++){dustPos[k*3]=(Math.random()-.5)*240;dustPos[k*3+1]=(Math.random()-.5)*140;dustPos[k*3+2]=START-Math.random()*950}
+  const dg=new THREE.BufferGeometry();dg.setAttribute("position",new THREE.BufferAttribute(dustPos,3));
+  dust=new THREE.Points(dg,new THREE.PointsMaterial({color:0xffffff,size:.55,transparent:true,opacity:.85,depthWrite:false}));scene.add(dust);
+
+  /* glow sprite texture */
+  const gc=document.createElement("canvas");gc.width=gc.height=128;const gx=gc.getContext("2d");const gr=gx.createRadialGradient(64,64,0,64,64,64);
+  gr.addColorStop(0,"rgba(255,255,255,1)");gr.addColorStop(.42,"rgba(255,255,255,.55)");gr.addColorStop(1,"rgba(255,255,255,0)");gx.fillStyle=gr;gx.fillRect(0,0,128,128);
+  const glowTex=new THREE.CanvasTexture(gc);glowTex.colorSpace=THREE.SRGBColorSpace;
+  /* fresnel rim for the glass */
+  const rimMat=()=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{o:{value:1},c:{value:new THREE.Color(0xffffff)}},
+    vertexShader:`varying vec3 n;varying vec3 v;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`uniform float o;uniform vec3 c;varying vec3 n;varying vec3 v;void main(){float f=pow(1.-max(dot(n,v),0.),2.6);gl_FragColor=vec4(c,f*.9*o);
+    #include <colorspace_fragment>
+    }`});
+
+  /* notice orbs: glass spheres, faintly tinted by theme, softly glowing */
+  const sg=new THREE.SphereGeometry(1,56,40);
+  items.forEach(it=>{const g=new THREE.Group();const tc=P[it.th[0]];
+    const mat=new THREE.MeshPhysicalMaterial({color:0xffffff,metalness:0,roughness:.06,transparent:true,depthWrite:false,
+      clearcoat:1,clearcoatRoughness:.05,iridescence:.7,iridescenceIOR:1.35,envMapIntensity:1.6});
+    const m=new THREE.Mesh(sg,mat);const rim=new THREE.Mesh(sg,rimMat());rim.scale.setScalar(1.012);
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffffff,transparent:true,depthWrite:false,opacity:.4}));sp.scale.setScalar(2.7);
+    g.add(sp);g.scale.setScalar(T[it.i].r);scene.add(g);orbs[it.i]={g,mat,rim:rim.material,sp:sp.material,h:0,a:0}});
+
+  /* airship (proportions taken from the line drawing) */
+  shipG=new THREE.Group();shipG.rotation.order="YXZ";scene.add(shipG);
+  const L=44,R=5.8;white=new THREE.MeshPhysicalMaterial({color:0xeef4ff,roughness:.2,metalness:0,transparent:true,opacity:.24,clearcoat:1,envMapIntensity:1.4,side:THREE.DoubleSide,depthWrite:false}),ink=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.5});
+  const rad=u=>u<.6?R*Math.pow(Math.sin(Math.PI/2*u/.6),.75):R*Math.sqrt(Math.max(0,1-((u-.6)/.4)**2));
+  const prof=[];for(let k=0;k<=64;k++){const u=k/64;prof.push(new THREE.Vector2(Math.max(rad(u),.001),(u-.5)*L))}
+  const env=new THREE.LatheGeometry(prof,64);env.rotateZ(-Math.PI/2);
+  const addO=(geo,t,o)=>{const m=new THREE.Mesh(geo,outlineMat(t));shipOut.push(m.material);if(o)m.position.copy(o);shipG.add(m)};
+  shipG.add(new THREE.Mesh(env,white));addO(env,.09);
+  /* the AIR logo on both flanks of the envelope, bent to its curve */
+  {const lc=document.createElement("canvas");lc.width=712;lc.height=426;const lt=new THREE.CanvasTexture(lc);lt.colorSpace=THREE.SRGBColorSpace;lt.anisotropy=4;
+   const im=new Image();im.onload=()=>{const x=lc.getContext("2d");x.drawImage(im,0,0,712,426);lt.needsUpdate=true};
+   im.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 355.33 212.1" width="712" height="426" fill="#16202c">${AIRLOGO}</svg>`);
+   logoMat=new THREE.MeshBasicMaterial({map:lt,transparent:true,depthWrite:false,opacity:.85,side:THREE.FrontSide});
+   const W=8.4,H=5,Rb=R*.995+.08,lg=new THREE.PlaneGeometry(W,H,24,10),pa=lg.attributes.position;
+   for(let k=0;k<pa.count;k++){const px=pa.getX(k),py=pa.getY(k),a=py/Rb;pa.setXYZ(k,px,Rb*Math.sin(a),Rb*Math.cos(a))}
+   const l1=new THREE.Mesh(lg,logoMat);l1.position.x=2;l1.renderOrder=2;shipG.add(l1);
+   const l2=new THREE.Mesh(lg,logoMat);l2.rotation.y=Math.PI;l2.position.x=2;l2.renderOrder=2;shipG.add(l2)}
+  for(const u of[.18,.33,.48,.63,.8]){const r=rad(u)*1.012,pts=[];for(let a=0;a<=64;a++){const t=a/64*Math.PI*2;pts.push(new THREE.Vector3((u-.5)*L,Math.cos(t)*r,Math.sin(t)*r))}shipG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),ink))}
+  for(let j=0;j<8;j++){const t=j/8*Math.PI*2,pts=[];for(let k=2;k<=62;k++){const u=k/64,r=rad(u)*1.012;pts.push(new THREE.Vector3((u-.5)*L,Math.cos(t)*r,Math.sin(t)*r))}shipG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),ink))}
+  const fs=new THREE.Shape();fs.moveTo(-L/2+6.2,.2);fs.lineTo(-L/2+1.2,R*1.24);fs.lineTo(-L/2-2.2,R*1.24);fs.lineTo(-L/2-.9,.2);fs.closePath();
+  let fg=new THREE.ExtrudeGeometry(fs,{depth:.18,bevelEnabled:true,bevelThickness:.12,bevelSize:.12,bevelSegments:3});fg.translate(0,0,-.09);fg=smooth(fg);
+  for(let k=0;k<4;k++){const f=new THREE.Group();f.rotation.x=k*Math.PI/2;f.add(new THREE.Mesh(fg,white));{const om=outlineMat(.06);shipOut.push(om);f.add(new THREE.Mesh(fg,om))}shipG.add(f)}
+  const gon=new THREE.CapsuleGeometry(1.12,8.6,8,24);gon.rotateZ(Math.PI/2);gon.scale(1,1,.92);
+  const gp=new THREE.Vector3(2.4,-8.3,0);const gm=new THREE.Mesh(gon,white);gm.position.copy(gp);shipG.add(gm);addO(gon,.06,gp);
+  win=new THREE.MeshBasicMaterial({color:0xfff3dc,transparent:true,opacity:.85});
+  for(let k=0;k<5;k++)for(const z of[1.03,-1.03]){const w=new THREE.Mesh(new THREE.PlaneGeometry(.75,.6),win);w.position.set(gp.x-3.2+k*1.6,gp.y+.15,z);if(z<0)w.rotation.y=Math.PI;shipG.add(w)}
+  const st=[];for(const z of[.55,-.55]){st.push(-1.5,-6.6,z,-2.0,-5.3,z, 6.4,-6.6,z,6.9,-5.3,z, 1.2,-7.2,z,1.2,-5.6,z, 3.6,-7.2,z,3.6,-5.6,z)}
+  const stg=new THREE.BufferGeometry();stg.setAttribute("position",new THREE.Float32BufferAttribute(st,3));shipG.add(new THREE.LineSegments(stg,ink));
+  for(const px of[-5.4,10.2]){const p=new THREE.Group();p.position.set(px,gp.y,0);
+    p.add(new THREE.Mesh(new THREE.SphereGeometry(.28,12,8),white));
+    const bl=new THREE.BoxGeometry(.06,2.8,.34);for(const r of[0,Math.PI/2]){const b=new THREE.Mesh(bl,white);b.rotation.x=r;p.add(b);const om=outlineMat(.04);shipOut.push(om);const o=new THREE.Mesh(bl,om);o.rotation.x=r;p.add(o)}
+    shipG.add(p);props.push(p);
+    const sh=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(px<0?px+.3:px-.3,gp.y,0),new THREE.Vector3(px<0?gp.x-5.4:gp.x+5.4,gp.y,0)]);shipG.add(new THREE.Line(sh,ink))}
+  /* wind behind the ship (only while it flies) */
+  const sp=new Float32Array(70*6);streamGeo=new THREE.BufferGeometry();streamGeo.setAttribute("position",new THREE.BufferAttribute(sp,3));
+  for(let k=0;k<70;k++)streamPts.push({x:-L/2-Math.random()*60,y:(Math.random()-.5)*16-1,z:(Math.random()-.5)*14,l:2+Math.random()*6,v:.6+Math.random()*.8});
+  streamMat=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false});
+
+  /* big white year numerals at each gate (loaded font; a flat fallback if it fails) */
+  const numMat=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:.6,roughness:.35,metalness:0,transparent:true});
+  const addFlat=y=>{const c=document.createElement("canvas");c.width=1024;c.height=360;const x=c.getContext("2d");x.fillStyle="#fff";x.font="200 300px Jost, Helvetica, sans-serif";x.textAlign="center";x.textBaseline="middle";x.fillText(y,512,190);
+    const tx=new THREE.CanvasTexture(c);tx.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(96,34),new THREE.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false}));m.position.set(0,32,gates[y]);scene.add(m);numerals.push({m,y,mat:m.material})};
+  new FontLoader().load("https://cdn.jsdelivr.net/npm/three@0.170.0/examples/fonts/helvetiker_regular.typeface.json",font=>{
+    [...years,2027].forEach(y=>{const g=new TextGeometry(String(y),{font,size:27,depth:2.2,curveSegments:8,bevelEnabled:true,bevelThickness:.35,bevelSize:.28,bevelSegments:3});
+      g.computeBoundingBox();const b=g.boundingBox;g.translate(-(b.max.x+b.min.x)/2,-(b.max.y+b.min.y)/2,-(b.max.z+b.min.z)/2);
+      const m=new THREE.Mesh(g,numMat.clone());m.position.set(0,32,gates[y]);scene.add(m);numerals.push({m,y,mat:m.material})})},undefined,()=>[...years,2027].forEach(addFlat));
+}
+
+/* ---------- labels (HTML text over each orb, so it stays crisp and clickable) ---------- */
+const LB=220;   // base label diameter in px
+const labs=items.map(it=>{const b=document.createElement("button");
+  b.className="cl"+(it.ms?" ms":"");b.dataset.i=it.i;b.style.setProperty("--wd",(5.5+(it.i*37%9)*.6)+"s");b.style.setProperty("--wdl",(-(it.i*1.3%7)).toFixed(1)+"s");b.style.setProperty("--c",`var(--${it.th[0]})`);
+  b.setAttribute("aria-label",`${fmt(it)} ${it.title}`);
+  b.innerHTML=`${it.ms?'<span class="mk">節目</span>':""}<span class="in"><span class="cd num">${it.y}.${it.m}.${it.d}</span><span class="ct">${esc(it.title)}</span></span>`;
+  b.addEventListener("mouseenter",()=>hovI=it.i);b.addEventListener("mouseleave",()=>{if(hovI===it.i)hovI=-1});
+  b.addEventListener("focus",()=>{if(!b.matches(":focus-visible"))return;flyToIdx(it.i)});
+  lbl.appendChild(b);return b});
+let hovI=-1,epiF=0;const pgT=document.querySelector(".pg-t");
+const gLabs=[...years,2027].map(y=>{const el=document.createElement("div");el.className="gt";el.setAttribute("aria-hidden","true");
+  el.innerHTML=y===2027?`<b>そして、光の方へ</b>`:`<b>${YR[y][0]}</b><span>${YR[y][1]}</span>`;lbl.appendChild(el);return{el,y,z:gates[y],on:1}});
+
+/* ---------- motion state ---------- */
+let camZ=START,vel=0,tween=null,hold=0,intro=0,steer=0,steerT=0,focusI=-1,pendingOpen=-1,speedFx=0,lastStep=-1;
+function flyTo(z,o={}){z=Math.max(ENDZ,Math.min(START,z));const d=Math.abs(z-camZ);if(d<.5){o.done&&o.done();return}
+  const dur=RM?0:o.dur||Math.max(700,Math.min(2600,500+d*2.1));tween={from:camZ,to:z,t0:performance.now(),dur,done:o.done};vel=0}
+function flyToIdx(i,open){focusI=i;steerT=T[i].side*-.42;pendingOpen=open?i:-1;
+  flyTo(camAt(i),{done:()=>{if(pendingOpen===i){pendingOpen=-1;openC(i)}}})}
+function go(s){if(s<0||s>=STEPS.length||busy)return;closeC(true);busy=true;focusI=-1;steerT=0;
+  const y=STEPS[s],z=y==="next"?ENDZ:gates[y]+GV;   /* stop in front of the year's white numerals */
+  flyTo(z,{dur:RM?0:Math.max(1400,Math.min(2800,900+Math.abs(z-camZ)*1.1)),done:()=>{busy=false}});if(!tween)busy=false}
+$("prev").addEventListener("click",()=>go(step-1));$("next").addEventListener("click",()=>go(step+1));
+
+
+function setPageText(s){const y=STEPS[s];
+  if(y==="next"){$("plb").textContent="2027 —　EPILOGUE";$("pt").textContent="";$("pp").textContent="";return}
+  const n=items.filter(i=>i.y===y).length;
+  $("plb").textContent=`CHAPTER ${s+1}　—　${n} NOTICES`;$("pt").textContent=`${y}年　${YR[y][0]}`;$("pp").textContent=YR[y][1]}
+function hintText(){$("hint").textContent=mob?"飛行船を長押しで前進／上下スワイプで年／丸をタップ":"飛行船にホバーで前進／スクロールで年を移動／丸をクリックで概要"}
+
+/* ---------- theme chips ---------- */
+const ths=$("ths");
+ths.innerHTML=`<button class="th on" data-k="" style="--c:var(--ink)">すべて</button>`+Object.keys(TH).map(k=>`<button class="th" data-k="${k}" style="--c:var(--${k})">${TH[k]}</button>`).join("");
+ths.addEventListener("click",e=>{const b=e.target.closest(".th");if(!b)return;theme=b.dataset.k;ths.querySelectorAll(".th").forEach(x=>x.classList.toggle("on",x===b));applyF();drawTrack()});
+const okT=it=>!theme||it.th.includes(theme);
+function applyF(){items.forEach(it=>labs[it.i].classList.toggle("dim",!okT(it)))}
+
+/* ---------- year flip ---------- */
+const ordinal=s=>{if(STEPS[s]==="next")return"Next";if(s===0)return"0";const sf=["th","st","nd","rd"][s]||"th";return `${s}<small>${sf}</small>`};
+function flipTo(txt,dir){const fy=$("fy");if(fy.dataset.k===txt)return;fy.dataset.k=txt;
+  fy.getAnimations().forEach(a=>a.cancel());
+  fy.animate([{transform:"rotateX(0)",opacity:1},{transform:`rotateX(${dir*90}deg)`,opacity:0}],{duration:240,easing:"ease-in"}).onfinish=()=>{fy.innerHTML=txt;fy.animate([{transform:`rotateX(${-dir*90}deg)`,opacity:0},{transform:"rotateX(0)",opacity:1}],{duration:380,easing:"cubic-bezier(.2,.8,.2,1)"})}}
+
+/* ---------- rail ---------- */
+const T0=new Date(2021,8,1).getTime(),T1=new Date(2027,0,1).getTime(),T2=new Date(2027,8,1).getTime();
+const track=$("track");
+const yX=(W,s)=>{if(STEPS[s]==="next")return W*.985;const y=STEPS[s];const a=Math.max(T0,new Date(y,0,1).getTime()),b=new Date(y+1,0,1).getTime();return ((a+b)/2-T0)/(T2-T0)*W};
+function drawTrack(){const W=track.clientWidth,H=track.clientHeight;if(!W)return;const X=t=>((t-T0)/(T2-T0))*W;const base=H-24;
+  let s=`<line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="rgba(255,255,255,.3)"/><line x1="0" x2="${X(T1)}" y1="${base}" y2="${base}" stroke="rgba(255,255,255,.75)" stroke-width="1"/>`;
+  STEPS.forEach((y,k)=>{const x=yX(W,k);s+=`<circle cx="${x}" cy="${base}" r="2.2" fill="#fff" opacity="${y==="next"?.5:.8}"/>`});
+  $("tsvg").innerHTML=s;
+  track.querySelectorAll(".yb").forEach(b=>b.remove());
+  STEPS.forEach((y,k)=>{const b=document.createElement("button");b.className="yb num"+(k===step?" on":"");b.textContent=y==="next"?(W<480?"→":"NEXT"):(W<480?"'"+String(y).slice(2):y);b.style.left=yX(W,k)+"px";b.setAttribute("aria-label",y==="next"?"次の5年へ":y+"年へ");b.addEventListener("click",()=>go(k));track.appendChild(b)})}
+function updRail(){$("prev").disabled=step===0;$("next").disabled=step===STEPS.length-1;track.querySelectorAll(".yb").forEach((b,k)=>b.classList.toggle("on",k===step))}
+/* the year line is a slider: drag the little airship (or tap the line) to fly to that date */
+let scrubT=null;
+function zAtTime(tm){const t0=items[0].t.getTime(),tl=items[N-1].t.getTime();
+  if(tm<=t0)return camAt(0)+(t0-tm)/(t0-T0)*(START-camAt(0));
+  if(tm>=tl){if(tm<=T1)return camAt(N-1);return camAt(N-1)-Math.min(1,(tm-T1)/((T2-T1)*.9))*(camAt(N-1)-ENDZ)}
+  let k=0;while(k<N-2&&items[k+1].t.getTime()<=tm)k++;const a=items[k].t.getTime(),b=items[k+1].t.getTime(),f=b>a?(tm-a)/(b-a):0;return camAt(k)+f*(camAt(k+1)-camAt(k))}
+const zAtX=e=>{const r=track.getBoundingClientRect(),x=Math.max(0,Math.min(r.width,e.clientX-r.left));return Math.max(ENDZ,Math.min(START,zAtTime(T0+(x/r.width)*(T2-T0))))};
+let sd=null;
+track.addEventListener("pointerdown",e=>{if(e.target.closest(".yb"))return;e.preventDefault();closeC(true);holdOff();busy=false;focusI=-1;steerT=0;track.setPointerCapture(e.pointerId);sd={x:e.clientX,moved:false}});
+track.addEventListener("pointermove",e=>{if(!sd||!track.hasPointerCapture(e.pointerId))return;if(!sd.moved&&Math.abs(e.clientX-sd.x)>4){sd.moved=true;tween=null}if(sd.moved)scrubT=zAtX(e)});
+/* a tap glides there softly; a drag follows the finger, then settles */
+track.addEventListener("pointerup",e=>{if(!sd)return;const z=zAtX(e),moved=sd.moved;sd=null;scrubT=null;flyTo(z,{dur:RM?0:moved?450:Math.max(1100,Math.min(2400,700+Math.abs(z-camZ)*.6))})});
+track.addEventListener("pointercancel",()=>{sd=null;scrubT=null});
+/* the small airship on the rail follows the date of the notice in front of you */
+function railMarker(){const W=track.clientWidth;if(!W)return;let tm;
+  if(camZ>=camAt(0))tm=items[0].t.getTime()-(camZ-camAt(0))/(START-camAt(0))*(items[0].t-T0);
+  else if(camZ<=camAt(N-1))tm=T1+(camAt(N-1)-camZ)/(camAt(N-1)-ENDZ)*(T2-T1)*.9;
+  else{let k=0;while(k<N-2&&camAt(k+1)>camZ)k++;const f=(camAt(k)-camZ)/(camAt(k)-camAt(k+1));tm=items[k].t.getTime()+f*(items[k+1].t-items[k].t)}
+  $("mk2").style.left=((tm-T0)/(T2-T0)*W).toFixed(1)+"px"}
+
+/* ---------- detail card ---------- */
+const ov=$("ov"),big=$("big");let curC=-1;
+const vis=()=>items.filter(okT).map(i=>i.i);
+function fill(i){const it=items[i];$("bno").textContent=no(i)+(it.ms?"　—　MILESTONE":"");$("bd").textContent=fmt(it);
+  $("bt").textContent=it.title;$("bs").textContent=it.sum;$("bc").textContent=CAT[it.cat];$("bg").innerHTML=tagHtml(it);$("by").textContent=`${it.y}年　${YR[it.y][0]}`;$("bl").href=it.u;
+  const v=vis();$("bn").textContent=`${v.indexOf(i)+1} / ${v.length}`}
+const fl=(a,b)=>`translate(${a.left+a.width/2-(b.left+b.width/2)}px,${a.top+a.height/2-(b.top+b.height/2)}px) scale(${a.width/b.width},${a.height/b.height})`;
+function openC(i){curC=i;fill(i);ov.hidden=false;requestAnimationFrame(()=>ov.classList.add("on"));
+  const b=big.getBoundingClientRect(),r=labs[i].getBoundingClientRect();
+  big.animate([{transform:"scale(.96)",opacity:0,filter:"blur(24px)"},{transform:"scale(.99)",opacity:.8,filter:"blur(6px)",offset:.55},{transform:"none",opacity:1,filter:"blur(0)"}],{duration:RM?0:1400,easing:"cubic-bezier(.22,.7,.2,1)"});
+  labs[i].classList.add("open");$("bx").focus({preventScroll:true})}
+function closeC(quick){pendingOpen=-1;if(curC<0)return;const i=curC;curC=-1;ov.classList.remove("on");
+  const done=()=>{ov.hidden=true;labs[i].classList.remove("open")};
+  if(quick){done();return}
+  const b=big.getBoundingClientRect(),r=labs[i].getBoundingClientRect();
+  big.animate([{transform:"none",opacity:1,filter:"blur(0)"},{transform:"scale(.97)",opacity:0,filter:"blur(14px)"}],{duration:RM?0:600,easing:"cubic-bezier(.5,0,.2,1)"}).onfinish=()=>{done();labs[i].focus({preventScroll:true})}}
+function stepC(d){const v=vis();const k=v.indexOf(curC);if(k<0)return;const n=v[(k+d+v.length)%v.length];
+  labs[curC].classList.remove("open");labs[n].classList.add("open");curC=n;flyToIdx(n);
+  big.animate([{transform:"none",opacity:1},{transform:`translateX(${-d*36}px)`,opacity:0}],{duration:200,easing:"ease-in"}).onfinish=()=>{fill(n);big.animate([{transform:`translateX(${d*36}px)`,opacity:0},{transform:"none",opacity:1}],{duration:320,easing:"cubic-bezier(.2,.8,.2,1)"})}}
+lbl.addEventListener("click",e=>{const b=e.target.closest(".cl");if(!b)return;const i=+b.dataset.i;
+  if(Math.abs(camZ-camAt(i))<10&&!tween)openC(i);else flyToIdx(i,true)});
+$("bx").addEventListener("click",()=>closeC());$("bp").addEventListener("click",()=>stepC(-1));$("bnx").addEventListener("click",()=>stepC(1));
+ov.addEventListener("click",e=>{if(e.target===ov)closeC()});
+
+/* ---------- the airship: hover (or press and hold) to fly forward ---------- */
+const sh=$("shiphit");
+let noHover=0;const holdOn=()=>{if(op.style.display!=="none"&&!op.classList.contains("out"))return;hold=1;tween=null;busy=false;pendingOpen=-1;focusI=-1;steerT=0;app.classList.add("flying")};
+const holdOff=()=>{hold=0;app.classList.remove("flying")};
+sh.addEventListener("pointerenter",e=>{if(e.pointerType==="mouse")holdOn()});
+sh.addEventListener("pointermove",e=>{if(e.pointerType==="mouse"&&!hold)holdOn()});
+sh.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse")holdOff()});
+sh.addEventListener("pointerdown",e=>{if(e.pointerType!=="mouse"){e.preventDefault();holdOn();sh.setPointerCapture(e.pointerId)}});
+sh.addEventListener("pointerup",e=>{if(e.pointerType!=="mouse")holdOff()});sh.addEventListener("pointercancel",holdOff);
+sh.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();holdOn()}});
+sh.addEventListener("keyup",e=>{if(e.key===" "||e.key==="Enter")holdOff()});sh.addEventListener("blur",holdOff);
+sh.addEventListener("contextmenu",e=>e.preventDefault());
+
+/* ---------- scroll / wheel: one notch = one year ---------- */
+let wAcc=0,wT=0,wLock=0;
+addEventListener("wheel",e=>{if(op.style.display!=="none"||!ov.hidden)return;e.preventDefault();const now=performance.now();
+  if(busy||now<wLock){wLock=Math.max(wLock,now+350);wAcc=0;return}
+  if(now-wT>250)wAcc=0;wT=now;wAcc+=Math.abs(e.deltaY)>=Math.abs(e.deltaX)?e.deltaY:e.deltaX;
+  if(Math.abs(wAcc)>40){const s=step+(wAcc>0?1:-1);wAcc=0;if(s>=0&&s<STEPS.length){wLock=now+1600;go(s)}}},{passive:false});
+let ty=null;
+air.addEventListener("pointerdown",e=>{if(e.pointerType!=="mouse"&&!e.target.closest("#shiphit"))ty={x:e.clientX,y:e.clientY}});
+addEventListener("pointerup",e=>{if(!ty)return;const dy=e.clientY-ty.y,dx=e.clientX-ty.x;ty=null;if(Math.abs(dy)>60&&Math.abs(dy)>Math.abs(dx)*1.3)go(step+(dy<0?1:-1))});
+let mx=0,my=0,pmx=0,pmy=0;addEventListener("pointermove",e=>{mx=e.clientX/VW*2-1;my=e.clientY/VH*2-1},{passive:true});
+document.addEventListener("keydown",e=>{if(op.style.display!=="none"||e.target===sh)return;
+  if(curC>=0){if(e.key==="Escape")closeC();if(e.key==="ArrowRight")stepC(1);if(e.key==="ArrowLeft")stepC(-1);return}
+  const ni=nearIdx(camZ);
+  if(e.key==="ArrowRight")flyToIdx(Math.min(N-1,ni+(Math.abs(camAt(ni)-camZ)<5?1:0)));
+  if(e.key==="ArrowLeft")flyToIdx(Math.max(0,ni-(Math.abs(camAt(ni)-camZ)<5?1:0)));
+  if(e.key==="PageDown"||e.key==="ArrowDown")go(step+1);if(e.key==="PageUp"||e.key==="ArrowUp")go(step-1)});
+
+/* ---------- landscape: same zoning as the ground shader ---------- */
+const fr=x=>x-Math.floor(x),ss=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+const hsh=(a,b)=>fr(Math.sin(a*127.1+b*311.7)*43758.5453);
+const inMark=(x,z)=>MARKS.some(m=>((x-m.x)/m.a)**2+((z-m.z)/m.b)**2<1);
+function zoneAt(x,z){const p=fr(-z/ZL+.04*Math.sin(x/260)+.02*Math.sin(x/97));
+  const F=1-ss(.31,.35,p)+ss(.96,1,p),C=ss(.31,.35,p)*(1-ss(.64,.68,p)),S=ss(.64,.68,p)*(1-ss(.96,1,p));
+  const e=ss(END0,END0-300,z),lf=1-ss(-460,-380,x+30*Math.sin(z/180)),lc=ss(200,290,x+40*Math.sin(z/150));
+  const cm=Math.max(...LM.map(m=>1-ss(330,460,Math.hypot(x-m.x,z-m.z))));
+  const F2=F*(1-cm),S2=S*(1-cm),C2=C+(1-C)*cm;
+  return{F:F2+(lf-F2)*e,C:C2+(lc-C2)*e,S:S2+(1-lc-lf-S2)*e}}
+const _m=new THREE.Matrix4(),_q=new THREE.Quaternion(),_p=new THREE.Vector3(),_s=new THREE.Vector3(),_e=new THREE.Euler();
+function landscape(){const CELL=24,cz0=Math.floor(camZ/CELL);if(cz0===lastCell)return;lastCell=cz0;let nb=0,nt=0;
+  for(let iz=cz0+4;iz>cz0-82;iz--)for(let ix=-40;ix<=40;ix++){const x=ix*CELL,z=iz*CELL,r=hsh(ix,iz),Z=zoneAt(x,z);
+    if(Z.C>.6&&r<.5&&nb<3600&&!inMark(x,z)){const r2=hsh(ix+7,iz-3),r3=hsh(ix-5,iz+9),cx=Math.abs(x)<70;const nearLM=LM.some(m=>Math.hypot(x-m.x,z-m.z)<470);const hgt=cx?2+r2*6:nearLM?2+r2*5:3+r2*r2*22;
+      _p.set(x+(r3-.5)*8,GY0,z+(r2-.5)*8);_s.set(CELL*(.35+.3*r3),hgt,CELL*(.35+.3*r2));_q.setFromEuler(_e.set(0,0,0));
+      _m.compose(_p,_q,_s);bldg.setMatrixAt(nb++,_m)}
+    if(Z.F>.6&&nt<5200&&!inMark(x,z))for(let k=0;k<(z<END0?1:3);k++){const r2=hsh(ix*3+k,iz*5-k),r3=hsh(ix-k*9,iz+k*4);if(r2<(z<END0?.6:.3))continue;
+      const tH=2.6+r3*4.2;_p.set(x+(r2-.5)*CELL,GY0,z+(r3-.5)*CELL);_s.set(.8+r2*.8,tH,.8+r2*.8);_q.identity();_m.compose(_p,_q,_s);trees.setMatrixAt(nt++,_m)}}
+  bldg.count=nb;trees.count=nt;bldg.instanceMatrix.needsUpdate=true;trees.instanceMatrix.needsUpdate=true}
+
+/* ---------- render loop ---------- */
+const v3=GL?new THREE.Vector3():null,v4=GL?new THREE.Vector3():null;
+const ease=u=>u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
+const sstep=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+function shipAnchor(){return mob?{x:VW/2,y:AR.bottom-Math.min(AR.height*.26,125),len:150}:{x:VW/2,y:AR.bottom-Math.min(AR.height*.34,195),len:Math.min(VW*.22,300)}}
+function resize(){sizes();if(GL){renderer.setSize(VW,VH,false);camera.aspect=VW/VH;camera.updateProjectionMatrix();const h=2*3000*TANH*1.06;bg.scale.set(h*camera.aspect,h,1);bgMat.uniforms.a.value=camera.aspect}
+  drawTrack();updRail();hintText()}
+new ResizeObserver(resize).observe(air);addEventListener("resize",resize);
+let last=performance.now();
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;const t=RM?0:now/1000;
+  const z0=camZ;
+  if(tween){const u=tween.dur?Math.min(1,(now-tween.t0)/tween.dur):1;camZ=tween.from+(tween.to-tween.from)*ease(u);if(u>=1){const d=tween.done;tween=null;d&&d()}}
+  else if(scrubT!==null){camZ+=(scrubT-camZ)*Math.min(1,dt*9);vel=0}
+  else{vel+=((hold?-80:0)-vel)*Math.min(1,dt*(hold?2.2:3.2));camZ=Math.max(ENDZ,Math.min(START,camZ+vel*dt));if(camZ<=ENDZ+.1&&hold)holdOff()}
+  const spd=Math.min(1.6,Math.abs(camZ-z0)/Math.max(dt,1e-3)/80);speedFx+=(spd-speedFx)*Math.min(1,dt*6);
+  intro=Math.max(0,intro-dt*.55);
+  /* page header follows the year you are flying through */
+  const s=stepAt(camZ);if(s!==step||lastStep<0){const dir=s>step?1:-1;step=s;setPageText(s);flipTo(ordinal(s),dir);updRail();lastStep=s}
+  railMarker();
+  if(!GL)return;
+  steer+=(steerT-steer)*Math.min(1,dt*2.5);if(focusI>=0&&Math.abs(camZ-camAt(focusI))>VIEW*1.2&&!tween){focusI=-1;steerT=0}
+  pmx+=(mx-pmx)*.04;pmy+=(my-pmy)*.04;
+  camera.position.set(RM?0:pmx*3,RM?0:-pmy*2,camZ);camera.lookAt(RM?0:pmx*1.5,44,camZ-200);camera.updateMatrixWorld();
+  /* night turns to dawn as the years go by; at the very end the airship sails into the sun */
+  const pr=Math.max(0,Math.min(1,(START-camZ)/(START-ENDZ))),end=STEPS[step]==="next";
+  dep=end?Math.min(1,dep+dt/(RM?.01:8.5)):Math.max(0,dep-dt*1.6);const de=sstep(0,1,dep);
+  if(end&&hold)holdOff();
+  v3.set(camera.position.x,GY0,camZ-4400).project(camera);const hy=(v3.y+1)/2;
+  const sunU=.7+.02*Math.sin(t*.05),sunV=hy-.05+.115*pr;
+  const U=bgMat.uniforms;U.t.value=t;U.pr.value=pr;U.hy.value=hy;U.sun.value.set(sunU,sunV);
+  /* a faint moon drifts from top centre down to the left as dawn comes */
+  {const mk=sstep(0,.75,pr);U.moon.value.set(.5-.4*mk+.003*Math.sin(t*.04),.8-.28*mk+.05*Math.sin(mk*Math.PI)-.004*Math.sin(t*.05))}U.mf.value=.55*(1-sstep(.62,.85,pr));
+  /* the bright star wheels slowly down toward the right as the night passes */
+  {const sk=sstep(0,.8,pr);U.star.value.set(.84+.11*sk+.006*Math.sin(t*.031),.9-.3*sk-.004*Math.cos(t*.027))}
+  U.si.value=.3+.95*pr+.04*Math.sin(t*.7)+sstep(.45,.9,dep)*(1-sstep(.9,1,dep))*1.3+de*.35;U.stf.value=1-sstep(.55,.95,pr);
+  dust.material.opacity=.85*(1-.75*pr);groundMat.uniforms.pr.value=pr;
+  {const show=end&&dep>.5;if(epiShown!==show){$("epi").classList.toggle("show",show);epiShown=show}}
+  ground.position.x=camera.position.x;ground.position.z=camZ-3000;groundMat.uniforms.cam.value.copy(camera.position);groundMat.uniforms.t.value=t;
+  groundMat.uniforms.sunK.value=(sunU-.5)*2*TANH*camera.aspect;hemiL.intensity=.35+.7*pr;sunL.intensity=.35+1.1*pr;trees.material.color.setRGB(.12+.1*pr,.24+.26*pr,.16+.08*pr,THREE.SRGBColorSpace);{const d=camZ-mtn.position.z,k=Math.max(0,Math.min(1,(d-3600)/2700));mtn.position.y=GY0+4-mtn.userData.H*.9*k*(2-k)}mtn.material.opacity=.12+.22*pr;mtn.children[0].material.opacity=.12+.25*pr;
+  scene.fog.color.setRGB(.08+.34*pr,.02+.15*pr,.03+.05*pr,THREE.SRGBColorSpace);landscape();
+  /* ship */
+  const A=shipAnchor(),sd=44,pxu=(VH/2)/(sd*TANH),sc=A.len/(44*pxu),ie=intro*intro;
+  const sx=A.x+steer*VW*.2,sy=A.y;
+  const dx=sx+(sunU*VW-sx)*Math.pow(de,.7),dy=sy+((1-sunV)*VH-sy)*Math.pow(de,.7),dd=sd+de*de*1500;
+  const wp=new THREE.Vector3((dx/VW*2-1),-(dy/VH*2-1),.5).unproject(camera).sub(camera.position).normalize();
+  const k=dd/-wp.applyQuaternion(camera.quaternion.clone().invert()).z;
+  wp.applyQuaternion(camera.quaternion);
+  shipG.scale.setScalar(sc);const opening=document.body.classList.contains("opening");
+  shipG.position.copy(camera.position).addScaledVector(wp,k);
+  const bob=Math.sin(t*.62)*1.5+Math.sin(t*1.37+1)*.45;
+  shipG.position.y+=bob*(1-de)-ie*5;shipG.position.z+=-speedFx*6+ie*sd*.7;
+  shipG.rotation.set(Math.sin(t*.7)*.035-steer*.25-pmx*.04,Math.PI/2-.34+steer*.3+Math.sin(t*.4)*.025+de*.2,Math.sin(t*.8)*.012+Math.cos(t*.62)*.045*(1-de)+speedFx*.05+de*.06);
+  {const f=1-sstep(.55,.97,dep);white.opacity=.24*f;logoMat.opacity=.85*f;ink.opacity=.5*f;win.opacity=.85*f;shipOut.forEach(m=>m.uniforms.op.value=f);shipG.visible=f>.005&&!opening;
+   sh.style.visibility=dep>0?"hidden":""}
+  props.forEach(p=>p.rotation.x+=dt*(RM?0:speedFx*55+intro*30+de*60));
+  streamMat.opacity=Math.min(.6,speedFx*.7+de*.6)*(1-sstep(.55,.97,dep));
+  const pa=streamGeo.attributes.position.array;streamPts.forEach((p,j)=>{p.x-=dt*(RM?0:(10+speedFx*85))*p.v;if(p.x<-95){p.x=-22-Math.random()*6;p.y=(Math.random()-.5)*16-1;p.z=(Math.random()-.5)*14}
+    pa.set([p.x,p.y,p.z,p.x-p.l*(1+speedFx*2.5),p.y,p.z],j*6)});streamGeo.attributes.position.needsUpdate=true;
+  sh.style.transform=`translate(${(sx-AR.left).toFixed(1)}px,${(A.y-AR.top).toFixed(1)}px) translate(-50%,-50%)`;
+  /* motes */
+  for(let k=0;k<dustPos.length;k+=3){if(dustPos[k+2]>camZ+30)dustPos[k+2]-=950;else if(dustPos[k+2]<camZ-920)dustPos[k+2]+=950}dust.geometry.attributes.position.needsUpdate=true;
+  /* orbs approach, pass by and recede in date order */
+  const xo=xoff(),prj=(VH/2)/TANH,rs=mob?.6:1;
+  items.forEach(it=>{const o=orbs[it.i],tr=T[it.i],lb=labs[it.i];const d=camZ-tr.z;
+    const a=sstep(26,72,d)*(1-sstep(470,680,d))*(camZ>gates[it.y]-4?.3:1);
+    if(a<.01){if(o.g.visible){o.g.visible=false;lb.classList.add("off")}return}
+    if(!o.g.visible){o.g.visible=true;lb.classList.remove("off")}
+    const hv=(hovI===it.i||focusI===it.i)?1:0;o.h+=(hv-o.h)*.12;const dim=okT(it)?1:.22;
+    const rise=sstep(110,560,d);
+    o.g.position.set(tr.side*xo+Math.sin(t*.5+it.i*1.7)*(1+2*rise),tr.yo-18*rise+Math.sin(t*.6+it.i)*.8,tr.z);o.g.scale.setScalar(tr.r*rs*(1+o.h*.06));
+    o.mat.opacity=a*dim*.24;o.rim.uniforms.o.value=a*dim*(.75+o.h*.5);o.sp.opacity=a*dim*(.26+o.h*.3+(it.ms?.3:0));
+    v3.copy(o.g.position).project(camera);v4.copy(o.g.position).applyMatrix4(camera.matrixWorldInverse);
+    const depth=-v4.z,rpx=tr.r*rs*prj/depth,s2=2*rpx/LB,lx=(v3.x+1)/2*VW,ly=(1-v3.y)/2*VH;
+    const wa=RM?0:.035+.05*rise,wx=1+wa*Math.sin(t*1.3+it.i*2.1),wy=1+wa*Math.sin(t*1.3+it.i*2.1+2.2);
+    lb.style.transform=`translate(${(lx-AR.left).toFixed(1)}px,${(ly-AR.top).toFixed(1)}px) scale(${(s2*wx).toFixed(3)},${(s2*wy).toFixed(3)}) rotate(${(wa*40*Math.sin(t*.7+it.i)).toFixed(2)}deg)`;
+    lb.style.opacity=a.toFixed(3);lb.style.zIndex=Math.round(2000-depth);
+    const f=s2<.5,vf=s2<.3;if(lb._f!==f){lb.classList.toggle("far",f);lb._f=f}if(lb._v!==vf){lb.classList.toggle("vfar",vf);lb._v=vf}});
+  epiF+=((epiShown?1:0)-epiF)*Math.min(1,dt*1.6);
+  numerals.forEach(n=>{const d=camZ-n.m.position.z;n.mat.opacity=sstep(-6,18,d)*(1-sstep(520,760,d))*(n.y===2027?1-epiF:1);n.m.visible=n.mat.opacity>.01&&!opening});
+  /* the year's title sits just under its numerals */
+  let gMax=0;gLabs.forEach(g=>{const d=camZ-g.z,a=sstep(30,70,d)*(1-sstep(330,480,d))*(g.y===2027?1-epiF:1);gMax=Math.max(gMax,a);if(a<.01){if(g.on){g.el.style.opacity=0;g.on=0}return}g.on=1;
+    v3.set(0,17.6,g.z).project(camera);v4.set(0,17.6,g.z).applyMatrix4(camera.matrixWorldInverse);const k=GV/-v4.z;
+    g.el.style.opacity=a.toFixed(3);g.el.style.transform=`translate(${((v3.x+1)/2*VW-AR.left).toFixed(1)}px,${((1-v3.y)/2*VH-AR.top).toFixed(1)}px) translate(-50%,0) scale(${k.toFixed(3)})`});
+  pgT.style.opacity=(1-gMax).toFixed(3);
+  renderer.render(scene,camera)}
+
+/* ---------- colour scheme changes ---------- */
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{if(!GL)return;readPalette();
+  mats.forEach(({m,k,u})=>{if(u)m.uniforms.c.value.copy(P[k]);else m.color.copy(P[k])})});
+
+/* ================= OPENING: a word of welcome and how to fly, over the night sky ================= */
+const op=$("op");
+const PROP=x=>`<g transform="translate(${x},184)"><circle class="pdisc" r="17"/><g class="pp"><path d="M0 0C4-5 4.5-12 0-17C-4.5-12-4-5 0 0Z"/><path d="M0 0C-4 5-4.5 12 0 17C4.5 12 4 5 0 0Z"/></g><circle r="2.4" class="hub"/></g>`;
+$("opship").innerHTML=SHIP.replace(/<ellipse class="prop"[^>]*\/>/g,"")+PROP(272)+PROP(432);
+$("opship").innerHTML=$("opship").innerHTML.replace(/<(path|circle|rect|ellipse) /g,(m,t)=>`<${t} class="dr" pathLength="1" style="--d:${(.3+Math.random()*1.1).toFixed(2)}s" `).replace(/class="dr" pathLength="1" style="([^"]+)" class="(\w+)"/g,'class="dr $2" pathLength="1" style="$1"');
+$("opship").insertAdjacentHTML("beforeend",`<g class="lg" transform="translate(296,74) scale(.2)">${AIRLOGO}</g>`);
+let opT=[];
+/* hover the drawn airship: its propellers start to whirl */
+const oph=$("ophit");const whirl=on=>op.classList.toggle("whirl",!!on);
+oph.addEventListener("pointerenter",e=>{if(e.pointerType==="mouse")whirl(1)});
+oph.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse")whirl(0)});
+oph.addEventListener("pointerdown",e=>{if(e.pointerType!=="mouse"){whirl(1);setTimeout(()=>whirl(0),1800)}});
+function play(){closeC(true);holdOff();opT.forEach(clearTimeout);opT=[];op.style.display="";op.className="";document.body.classList.add("opening");camZ=START;tween=null;vel=0;busy=false;
+  if(RM){op.className="s0 s1 s2 s3 s4";return}
+  void op.offsetWidth;const at=(ms,c)=>opT.push(setTimeout(()=>op.classList.add(c),ms));
+  at(30,"s0");at(500,"s1");at(2900,"s2");at(3500,"s3");at(4600,"s4");opT.push(setTimeout(()=>$("opgo").focus({preventScroll:true}),5200))}
+/* take off: fly through the "2021" gate up to the very first notice */
+function enter(){if(op.classList.contains("out"))return;opT.forEach(clearTimeout);op.classList.add("out");document.body.classList.remove("opening");
+  camZ=START;intro=1;busy=true;setTimeout(()=>flyTo(gates[years[0]]+GV,{dur:RM?0:3000,done:()=>{busy=false}}),RM?0:400);
+  setTimeout(()=>{op.style.display="none"},1200)}
+$("opgo").addEventListener("click",enter);$("replay").addEventListener("click",play);
+document.addEventListener("keydown",e=>{if(op.style.display!=="none"&&!op.classList.contains("out")&&(e.key==="Escape"||e.key==="Enter")){e.preventDefault();enter()}});
+resize();applyF();
+requestAnimationFrame(frame);
+play();
+</script>
+</body>
+</html>
